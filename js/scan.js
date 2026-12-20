@@ -109,6 +109,18 @@ export async function verwerkRuggen({ foto, ruggen, vakId, platen, discogs, nieu
   return { nieuwe, overgeslagen: overslaan };
 }
 
+// Hoe de foto met ruggen getoond wordt: zo ver ingezoomd dat elke rug aan te tikken is,
+// en een teken om dichterbij te fotograferen als veel smalle ruggen onleesbaar zijn.
+export const MIN_RUG_PX = 16;
+export function weergave(ruggen, fotoBreedte, kaartBreedte) {
+  if (!ruggen.length || !fotoBreedte || !kaartBreedte) return { zoom: 1, teVer: false };
+  const gemiddeld = ruggen.reduce((som, r) => som + (r.x_rechts - r.x_links), 0) / ruggen.length;
+  const opScherm = (gemiddeld / fotoBreedte) * kaartBreedte;
+  const zoom = Math.min(4, Math.max(1, MIN_RUG_PX / Math.max(opScherm, 0.1)));
+  const onleesbaar = ruggen.filter((r) => r.leesbaarheid === 'onleesbaar').length / ruggen.length;
+  return { zoom: Math.round(zoom * 100) / 100, teVer: ruggen.length > 40 && onleesbaar > 0.4 };
+}
+
 // Platen die herkend zijn maar nog niet in de Discogs-collectie staan.
 export function teSynchroniseren(platen) {
   return platen.filter((p) => p.status === 'herkend' && p.discogsId && !p.discogsInstanceId);

@@ -292,6 +292,17 @@ test('Een kandidaat kiezen maakt de plaat herkend en klaar voor Discogs', () => 
   assert.deepEqual(teSynchroniseren([p, { status: 'herkend', discogsId: 4, discogsInstanceId: 8 }]), [p]);
 });
 
+test('Weergave: smalle ruggen worden aantikbaar door in te zoomen; veel onleesbaar geeft een teken', async () => {
+  const { weergave } = await import('../js/scan.js');
+  const smal = Array.from({ length: 90 }, (_, i) => ({ x_links: i * 20, x_rechts: i * 20 + 20, leesbaarheid: i % 3 ? 'onleesbaar' : 'goed' }));
+  const w = weergave(smal, 2016, 370);
+  assert.ok(w.zoom > 1 && w.zoom <= 4);
+  assert.equal(w.teVer, true);
+  const breed = Array.from({ length: 12 }, (_, i) => ({ x_links: i * 160, x_rechts: i * 160 + 160, leesbaarheid: 'goed' }));
+  assert.deepEqual(weergave(breed, 2016, 370), { zoom: 1, teVer: false });
+  assert.deepEqual(weergave([], 2016, 370), { zoom: 1, teVer: false });
+});
+
 // ---------- Opslag ----------
 test('Artifact-opslag schrijft elke plaat op het privépad van de gebruiker', async () => {
   const { artifactOpslag } = await import('../js/opslag.js');
