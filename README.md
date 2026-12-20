@@ -2,12 +2,15 @@
 
 Web-app voor de telefoon om een platencollectie te catalogiseren:
 
-1. **Scannen** – kies het vak in de kast en fotografeer de ruggen van links naar rechts. Elke rug krijgt een kleur:
-   groen = herkend, oranje = twijfel, rood = onleesbaar. Overlappende foto's geven geen dubbele platen.
-2. **Hoes** – tik op een oranje of rode rug en fotografeer de voorkant; de app zoekt de plaat opnieuw op.
-3. **Discogs** – herkende platen gaan automatisch naar je Discogs-collectie (map "Uncategorized").
-4. **Zoeken** – zoek op artiest, titel, label, jaar, genre of decennium; de kast licht op waar de platen staan,
-   met vak, plek in het vak en een uitsnede van de rug.
+1. **Vak** – tik in de kast op een vak en kies een foto van de ruggen (camera of fotorol). De hele foto wordt in één keer
+   herkend; overlappende foto's van hetzelfde vak geven geen dubbele platen.
+2. **Kaften** – daarna blader je meteen door de kaften van het vak (vegen, pijltjes of de strook van het vak).
+   Groen = herkend, oranje = twijfel, rood = onleesbaar. Tik op het rode getal om alleen de niet herkende te zien;
+   fotografeer daar de hoes of vul zelf in.
+3. **Kast** – per vak een streepje per plaat in die kleuren, met het aantal herkend en niet herkend.
+4. **Discogs** – herkende platen gaan automatisch naar je Discogs-collectie (map "Uncategorized").
+5. **Zoeken** – zoek op artiest, titel, label, jaar, genre of decennium; de kast licht op waar de platen staan,
+   en een treffer opent het vak bij die kaft, met een uitsnede van de rug.
 
 ## Instellen
 - **Claude API-sleutel**: maak er een aan in de Claude Console (console.anthropic.com → API keys).
@@ -22,4 +25,3 @@ de collectie zelf staat in IndexedDB op de telefoon, met exporteren/importeren a
 npm start   # lokale server op http://localhost:8080
 npm test    # tests
 ```
-De camera werkt alleen via https (of localhost).

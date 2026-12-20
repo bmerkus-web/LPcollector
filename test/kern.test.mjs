@@ -303,6 +303,25 @@ test('Weergave: smalle ruggen worden aantikbaar door in te zoomen; veel onleesba
   assert.deepEqual(weergave([], 2016, 370), { zoom: 1, teVer: false });
 });
 
+// ---------- Kaften ----------
+test('Kaften: telling per vak, filter op niet herkend, vaste kleur per artiest', async () => {
+  const { telling, kaftenInVak, kaftKleur } = await import('../js/kaft.js');
+  const platen = [
+    { id: 'a', vakId: '0-0', positie: 2, status: 'herkend' },
+    { id: 'b', vakId: '0-0', positie: 0, status: 'onbekend' },
+    { id: 'c', vakId: '0-0', positie: 1, status: 'twijfel' },
+    { id: 'd', vakId: '0-1', positie: 0, status: 'herkend' },
+  ];
+  assert.deepEqual(telling(platen, '0-0'), { herkend: 1, twijfel: 1, onbekend: 1, bezig: 0, totaal: 3 });
+  assert.deepEqual(kaftenInVak(platen, '0-0').map((p) => p.id), ['b', 'c', 'a']);
+  assert.deepEqual(kaftenInVak(platen, '0-0', true).map((p) => p.id), ['b', 'c']);
+  // Een plaat die je net herkend hebt, blijft in het filter staan tot je het filter loslaat.
+  platen[1].status = 'herkend';
+  assert.deepEqual(kaftenInVak(platen, '0-0', true, new Set(['b'])).map((p) => p.id), ['b', 'c']);
+  assert.equal(kaftKleur('Pink Floyd'), kaftKleur('Pink Floyd'));
+  assert.match(kaftKleur(''), /^hsl\(/);
+});
+
 // ---------- Opslag ----------
 test('Artifact-opslag schrijft elke plaat op het privépad van de gebruiker', async () => {
   const { artifactOpslag } = await import('../js/opslag.js');
