@@ -12,6 +12,7 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-14** (zelf) App online via GitHub Pages: https://bmerkus-web.github.io/LPcollector/ (met Discogs).
 - **LP-13** (zelf) Nieuw uiterlijk: bovenbalk met naam en knop Instellingen (tabbalk weg), alles gecentreerd, getekende houten kast met labels per vak, grote tellers herkend/niet herkend, knoppen met tekst, licht en donker thema, Instellingen als kaarten met uitleg over Discogs in de artifact.
 - **LP-12** (zelf) Eenvoudiger: kast als startscherm met per vak groen/oranje/rood en tellers; vak kiezen, foto kiezen, hele foto in één keer herkennen en meteen door de kaften bladeren (vegen, pijltjes, strook van het vak). Filter op niet herkend; hoes of zelf invullen vanaf de kaft; zoekresultaat opent het vak bij die kaft. Live camerabeeld vervallen.
 - **LP-11** (zelf) Test met echte foto's van twee vakken: ingezoomde, scrollbare fotokaart, vergrootglas bij te veel smalle onleesbare ruggen, posities op halve hoogte, liggende platen negeren, bredere uitsnede van de rug.
