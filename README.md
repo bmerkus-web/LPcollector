@@ -4,21 +4,23 @@ Live: https://bmerkus-web.github.io/LPcollector/ (GitHub Pages, branch main).
 
 Web-app voor de telefoon om een platencollectie te catalogiseren:
 
-1. **Vak** – tik in de kast op een vak en kies een foto van de ruggen (camera of fotorol). De hele foto wordt in één keer
-   herkend; overlappende foto's van hetzelfde vak geven geen dubbele platen.
-2. **Kaften** – daarna blader je meteen door de kaften van het vak (vegen, pijltjes of de strook van het vak).
-   Groen = herkend, oranje = twijfel, rood = onleesbaar. Tik op het rode getal om alleen de niet herkende te zien;
-   fotografeer daar de hoes of vul zelf in.
-3. **Kast** – per vak een streepje per plaat in die kleuren, met het aantal herkend en niet herkend.
-4. **Discogs** – herkende platen gaan automatisch naar je Discogs-collectie (map "Uncategorized").
-5. **Zoeken** – zoek op artiest, titel, label, jaar, genre of decennium; de kast licht op waar de platen staan,
-   en een treffer opent het vak bij die kaft, met een uitsnede van de rug.
+1. **Scannen** – kies het vak en een foto van de ruggen (camera of fotorol). De app zoekt zelf de randen tussen de
+   ruggen (ook als de platen scheef staan), zet elke rug recht en laat Claude per rug lezen. Zo wordt elke plaat
+   op de foto een hoes, op de juiste plek. Overlappende foto's van hetzelfde vak geven geen dubbele platen.
+2. **Vak** – bovenaan de foto als brede strook, met de huidige rug oplichtend; sleep over de ruggen om te bladeren.
+   Daaronder de platenbak: sleep omlaag (of opzij) en de voorste hoes slaat om. Groen = herkend, geel = twijfel,
+   grijs = onleesbaar. "Niet herkend" toont alleen die; fotografeer de hoes of vul zelf in.
+3. **Platenkast** – per vak de foto met een statusstreepje per rug, en de hele kast in één oogopslag.
+4. **Collectie** – alle hoezen, met zoeken, filters (herkend, decennium, genre), sorteren en raster of lijst.
+   Bij zoeken licht de kast op waar de platen staan; een hoes opent het vak bij die plaat.
+5. **Favorieten** – tik op het hartje.
+6. **Discogs** – herkende platen gaan automatisch naar je Discogs-collectie (map "Uncategorized").
 
 ## Instellen
 - **Claude API-sleutel**: maak er een aan in de Claude Console (console.anthropic.com → API keys).
 - **Herkenning**: Zuinig (Haiku, < €0,01 per vak), Gebalanceerd (Sonnet, standaard) of Beste (Opus, leest versleten ruggen het best).
 - **Discogs-token**: discogs.com → Settings → Developers → *Generate new token*.
-- **Kast**: aantal rijen en kolommen (vakken). Vakken heten A1, B1, … (kolom = letter, rij = nummer, van boven).
+- **Platenkast**: aantal rijen en kolommen (ook via *Vak toevoegen*) (vakken). Vakken heten A1, B1, … (kolom = letter, rij = nummer, van boven).
 
 Sleutels blijven op de telefoon (localStorage). Foto's gaan alleen naar de Claude API voor de herkenning;
 de collectie zelf staat in IndexedDB op de telefoon, met exporteren/importeren als back-up.

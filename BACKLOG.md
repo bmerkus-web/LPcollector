@@ -1,6 +1,9 @@
 # Backlog
 
 ## Open
+- **LP-18** Herkenning per strook testen met een echte API-sleutel op vak 1 en vak 2: hoeveel ruggen goed gelezen, per niveau (samen met LP-16).
+- **LP-19** Gebogen ruggen (platen die in een waaier staan): randen in twee stukken zoeken (boven en onder) in plaats van één rechte schuine lijn.
+- **LP-20** Naam van de app: eventueel "Groef" zoals in het ontwerp.
 - **LP-16** Herkenning per niveau vergelijken op dezelfde foto's (hoeveel ruggen goed, wat het kost), om het standaardniveau te kiezen.
 - **LP-1** (zelf) Doorlopend scannen: tijdens het langs de kast bewegen automatisch elke ~2 s een foto, met de bestaande overlapdetectie. (Het live camerabeeld is met LP-12 vervallen; zou terug moeten als aparte modus.)
 - **LP-2** De plek in de kast ook in een notitieveld van de Discogs-collectie zetten, als back-up van de locatie.
@@ -9,10 +12,14 @@
 - **LP-5** Oude foto's opruimen en opslaggebruik tonen.
 - **LP-8** Artifact: foto's van ruggen bewaren (assets), zodat de uitsnede van de rug ook na herladen werkt.
 - **LP-9** Artifact: collectie exporteren naar de gewone app (en naar Discogs) en andersom.
-- **LP-10** Schuine ruggen als schuine vlakken tonen (x boven en onder vragen), in plaats van rechte banen.
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-17** (zelf) Alle platen op de foto en "door een platenbak vliegen" in het Groef-ontwerp:
+  - De app zoekt zelf de randen tussen de ruggen in de foto, ook schuin (78 i.p.v. 18 op vak 2). Elke rug gaat rechtgezet en genummerd naar het model, dat per strook leest; de plek op de foto komt uit de foto zelf. Stukken van dezelfde rug worden samengevoegd, twee ruggen in één strook gesplitst.
+  - Vak: de foto als brede strook met de huidige rug schuin oplichtend en pijltjes erboven en eronder; slepen over de foto bladert mee. Daaronder een 3D-platenbak: slepen slaat de voorste hoes om en de volgende komt naar voren. Kaart met plek, titel, hartje, Hoes/Invullen en pijlen.
+  - Uiterlijk zoals Groef: licht en warm, oranje accent, tabbalk Collectie / Platenkast / Scannen / Favorieten, knop "Discogs koppelen" en tandwiel bovenin.
+  - Collectie als hoezenraster met Herkend/Onbekend en hartje, zoeken, filters, sorteren, raster of lijst; bij zoeken de kast met oplichtende treffers. Platenkast met vakkaarten (foto, statusstrook per rug). Scannen: eerst het vak, dan de foto. Favorieten.
 - **LP-15** (zelf) Goedkoper herkennen: keuze Zuinig (Haiku), Gebalanceerd (Sonnet, standaard) of Beste (Opus) in Instellingen.
 - **LP-14** (zelf) App online via GitHub Pages: https://bmerkus-web.github.io/LPcollector/ (met Discogs).
 - **LP-13** (zelf) Nieuw uiterlijk: bovenbalk met naam en knop Instellingen (tabbalk weg), alles gecentreerd, getekende houten kast met labels per vak, grote tellers herkend/niet herkend, knoppen met tekst, licht en donker thema, Instellingen als kaarten met uitleg over Discogs in de artifact.

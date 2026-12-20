@@ -1,15 +1,17 @@
-// De interface: kast met zoeken, een vak met kaften om doorheen te bladeren, instellingen.
+// De interface: collectie, platenkast, een vak met fotostrook en platenbak, favorieten, instellingen.
 import * as db from './db.js';
 import { kiesOpslag, bewaarFoto, haalFoto } from './opslag.js';
 import { alsArtifact } from './omgeving.js';
-import { naarJpeg, rugUitsnede } from './beeld.js';
+import { naarJpeg, voorbereidStroken } from './beeld.js';
 import { leesRuggen, leesHoes } from './herkenning.js';
 import { Discogs, naarPlaat } from './discogs.js';
 import { verwerkRuggen, identificeer, kies, teSynchroniseren } from './scan.js';
-import { STANDAARD_KAST, vakNaam, vakId, alleVakken, platenInVak, volgendePositie, plekInVak, verschuif } from './kast.js';
+import { STANDAARD_KAST, vakNaam, alleVakken, platenInVak, plekInVak, verschuif } from './kast.js';
 import { zoek, facetten } from './zoeken.js';
 import { rangschik } from './match.js';
-import { telling, kaftenInVak, kaftKleur } from './kaft.js';
+import { telling, kaftenInVak, kaftKleur, plekOpFoto, sorteer, SORTERINGEN } from './kaft.js';
+import { Bak } from './bak.js';
+import { Panorama } from './panorama.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const maak = (tag, klasse, tekst) => {
@@ -37,17 +39,23 @@ const opslag = {
 const staat = {
   platen: [],
   perId: new Map(),
-  zoek: { tekst: '', genre: '', decennium: null },
+  zoek: { tekst: '', genre: '', decennium: null, status: '' },
+  sorteer: localStorage.getItem('lp.sorteer') ?? 'nieuw',
+  weergave: localStorage.getItem('lp.weergave') ?? 'raster',
   fotoUrls: new Map(),
+  fotoMeta: new Map(),
   // Het open vak, of alleen de niet herkende kaften getoond worden, en welke kaft vooraan staat.
   vak: null,
   alleenOpen: false,
   behoud: new Set(),
   huidig: null,
+  // De kaften in de bak (volgorde) en hun sleutel, om te weten of de bak opnieuw moet.
+  lijst: [],
+  bakSleutel: null,
+  scanVak: null,
   // Per vak de foto die nog herkend wordt.
   bezig: new Map(),
   hoesVoor: null,
-  uitsneden: new Map(),
 };
 
 // Als artifact staan de platen in de artifact-database; dat is pas na het laden bekend.
@@ -62,7 +70,7 @@ function discogs() {
 
 // ---------- Geluid en trilling ----------
 let audio = null;
-function toon(frequenties, duur = 0.09) {
+function toon(frequenties, duur = 0.09, sterkte = 0.12) {
   try {
     audio ??= new AudioContext();
     let t = audio.currentTime;
@@ -70,7 +78,7 @@ function toon(frequenties, duur = 0.09) {
       const osc = audio.createOscillator();
       const gain = audio.createGain();
       osc.frequency.value = f;
-      gain.gain.setValueAtTime(0.12, t);
+      gain.gain.setValueAtTime(sterkte, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + duur);
       osc.connect(gain).connect(audio.destination);
       osc.start(t);
@@ -82,6 +90,7 @@ function toon(frequenties, duur = 0.09) {
   }
 }
 const geluid = {
+  tik: () => { toon([2400], 0.012, 0.03); navigator.vibrate?.(4); },
   klik: () => { toon([1400], 0.04); navigator.vibrate?.(30); },
   goed: () => toon([660, 880]),
   twijfel: () => { toon([520, 390]); navigator.vibrate?.([40, 60, 40]); },
@@ -185,20 +194,52 @@ function verversSyncTeller() {
 
 // ---------- Schermen ----------
 const actief = (naam) => $(`#${naam}`).classList.contains('actief');
+// Bij welk tabblad een scherm hoort.
+const TAB_VAN = { collectie: 'collectie', kast: 'kast', vak: 'kast', favorieten: 'favorieten' };
 
 function toonScherm(naam) {
+  const was = document.querySelector('.scherm.actief')?.id;
+  document.body.dataset.scherm = naam;
   document.querySelectorAll('.scherm').forEach((s) => s.classList.toggle('actief', s.id === naam));
+  for (const t of document.querySelectorAll('.tabs [data-tab]')) {
+    if (t.dataset.tab === TAB_VAN[naam]) t.setAttribute('aria-current', 'page');
+    else t.removeAttribute('aria-current');
+  }
   $('#naarInstellingen').setAttribute('aria-pressed', String(naam === 'instellingen'));
-  window.scrollTo(0, 0);
+  if (was !== naam) window.scrollTo(0, 0);
+  renderScherm(naam);
+}
+
+function renderScherm(naam) {
+  if (naam === 'collectie') renderCollectie();
   if (naam === 'kast') renderKastScherm();
+  if (naam === 'favorieten') renderFavorieten();
+  if (naam === 'vak') renderVak();
   if (naam === 'instellingen') renderInstellingen();
 }
 
 function verversOverzicht() {
   verversSyncTeller();
-  if (actief('kast')) renderKastScherm();
-  if (actief('vak')) renderVak();
-  if (actief('instellingen')) renderStatistiek();
+  verversDiscogsKnop();
+  const naam = document.querySelector('.scherm.actief')?.id;
+  if (naam === 'instellingen') renderStatistiek();
+  else if (naam) renderScherm(naam);
+}
+
+function verversDiscogsKnop() {
+  const knop = $('#discogsKnop');
+  const gekoppeld = !alsArtifact() && !!opslag.discogs;
+  knop.classList.toggle('aan', gekoppeld);
+  $('#discogsLabel .extra').hidden = gekoppeld;
+}
+
+function naarDiscogs() {
+  toonScherm('instellingen');
+  const kaart = alsArtifact() ? $('.kaart.alleen-artifact') : $('#discogsKaart');
+  kaart.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  kaart.classList.add('licht-op');
+  setTimeout(() => kaart.classList.remove('licht-op'), 1600);
+  if (!alsArtifact() && !opslag.discogs) $('#discogsToken').focus({ preventScroll: true });
 }
 
 // ---------- Foto van een vak ----------
@@ -207,10 +248,7 @@ let keten = Promise.resolve();
 async function fotoGekozen(bestand, vak) {
   if (!bestand) return;
   geluid.klik();
-  const bmp = await createImageBitmap(bestand);
-  const jpeg = await naarJpeg(bmp, bmp.width, bmp.height);
-  bmp.close?.();
-  return verwerkRugFoto(jpeg, vak);
+  return verwerkRugFoto(await leesFotoBestand(bestand), vak);
 }
 
 async function verwerkRugFoto(jpeg, vak) {
@@ -220,7 +258,12 @@ async function verwerkRugFoto(jpeg, vak) {
   staat.bezig.set(vak, foto.id);
   verversOverzicht();
   // De herkenning start meteen; het inpassen in het vak gaat op volgorde.
-  const lezing = leesRuggen(opslag.claude, jpeg, opslag.niveau);
+  const lezing = (async () => {
+    // Eerst de randen in de foto zelf; dan leest het model per rug.
+    const stroken = await voorbereidStroken(jpeg);
+    if (stroken) foto.bereik = stroken.bereik;
+    return leesRuggen(opslag.claude, jpeg, opslag.niveau, stroken);
+  })();
   lezing.catch(() => {});
   keten = keten.then(async () => {
     try {
@@ -304,16 +347,19 @@ function ruimOudOp(plaat, vorigeId, vorigeInstance) {
   plaat.discogsDoorApp = false;
 }
 
-// ---------- Het vak: kaften bladeren ----------
+// ---------- Het vak: de foto als strook en de platenbak ----------
+const STATUS_TEKST = { herkend: 'Herkend', twijfel: 'Twijfel', onbekend: 'Onbekend', bezig: 'Bezig…' };
+let bak = null;
+let panorama = null;
+
 function openVak(id, plaatId = null) {
   staat.vak = id;
   staat.alleenOpen = false;
   staat.behoud.clear();
   staat.huidig = plaatId;
   // Sleutel weg, zodat de kaften van het vorige vak zeker verdwijnen (ook als dit vak leeg is).
-  delete $('#kaften').dataset.sleutel;
+  staat.bakSleutel = null;
   toonScherm('vak');
-  renderVak();
 }
 
 function zichtbareKaften() {
@@ -325,6 +371,7 @@ function renderVak() {
   if (!id) return;
   const t = telling(staat.platen, id);
   $('#vakTitel').textContent = vakNaam(id);
+  $('#vakSub').textContent = t.totaal ? `${t.totaal} ${t.totaal === 1 ? 'plaat' : 'platen'}` : 'Nog leeg';
   $('#telGoed').textContent = t.herkend;
   $('#telOpen').textContent = t.twijfel + t.onbekend;
   $('#filterOpen').classList.toggle('aan', staat.alleenOpen);
@@ -338,51 +385,35 @@ function renderVak() {
   // Wat tijdens het filteren herkend wordt, blijft staan; het filter loslaten ruimt het op.
   // Dat zijn de kaften die al in beeld stonden en niet meer open zijn.
   if (staat.alleenOpen) {
-    for (const pid of ($('#kaften').dataset.sleutel ?? '').split(',')) {
+    for (const pid of (staat.bakSleutel ?? '').split(',')) {
       const p = staat.perId.get(pid);
       if (p && p.status !== 'twijfel' && p.status !== 'onbekend') staat.behoud.add(pid);
     }
   }
   const lijst = zichtbareKaften();
+  staat.lijst = lijst;
   $('#leegVak').hidden = !(t.totaal === 0 && !bezigFoto);
-  $('#bladeren').hidden = lijst.length === 0;
-  renderKaften(lijst);
-  renderVakBalk();
+  $('#plekKaart').hidden = lijst.length === 0;
+  renderBak(lijst);
+  renderPanorama();
   toonHuidig();
 }
 
-function renderKaften(lijst) {
-  const doos = $('#kaften');
+function renderBak(lijst) {
   const sleutel = lijst.map((p) => p.id).join(',');
-  const opnieuw = doos.dataset.sleutel !== sleutel;
-  if (opnieuw) {
-    doos.innerHTML = '';
-    for (const p of lijst) {
-      const k = maak('article');
-      k.dataset.id = p.id;
-      vulKaft(k, p);
-      doos.append(k);
-    }
-    doos.dataset.sleutel = sleutel;
-  } else {
-    for (const k of doos.children) vulKaft(k, staat.perId.get(k.dataset.id));
-  }
   if (!lijst.some((p) => p.id === staat.huidig)) staat.huidig = lijst[0]?.id ?? null;
-  // Alleen na opnieuw opbouwen terugspringen naar de huidige kaft: anders vecht het met het vegen.
-  const i = lijst.findIndex((p) => p.id === staat.huidig);
-  if (opnieuw && i >= 0) requestAnimationFrame(() => scrollNaar(i, false));
+  const i = Math.max(0, lijst.findIndex((p) => p.id === staat.huidig));
+  if (staat.bakSleutel !== sleutel) {
+    staat.bakSleutel = sleutel;
+    bak.zet(lijst.map((p, n) => maakKaft(p, n)), i);
+    return;
+  }
+  bak.kaften.forEach((k, n) => vulKaft(k, lijst[n]));
+  // Ergens anders een andere plaat gekozen: erheen bladeren.
+  if (bak.index !== i) bak.ga(i);
 }
 
-function vulKaft(k, p) {
-  if (!p) return;
-  const handtekening = [p.status, p.titel, p.artiest, p.jaar, p.hoes, p.hoesFotoId].join('|');
-  k.className = `kaft ${p.status}`;
-  if (k.dataset.h === handtekening) return;
-  k.dataset.h = handtekening;
-  k.innerHTML = '';
-
-  const hoes = maak('button', 'hoes');
-  hoes.setAttribute('aria-label', [p.artiest, p.titel].filter(Boolean).join(' – ') || 'Onbekende plaat');
+function gemaaktVoor(p) {
   const titel = p.titel || p.gelezen?.titel || '';
   const artiest = p.artiest || p.gelezen?.artiest || '';
   const gemaakt = maak('div', 'gemaakt');
@@ -393,142 +424,186 @@ function vulKaft(k, p) {
     gemaakt.append(maak('span', 'vraag', '?'));
     if (p.rugTekst) gemaakt.append(maak('span', 'rugtekst', p.rugTekst));
   } else {
-    gemaakt.append(maak('span', 'a', artiest), maak('span', 't', titel));
+    gemaakt.append(maak('span', 't', titel), maak('span', 'a', artiest));
   }
-  hoes.append(gemaakt);
+  return gemaakt;
+}
+
+// De hoes van een plaat: eigen foto, Discogs-hoes of een gemaakte.
+function hoesVan(p) {
+  const hoes = maak('div', 'hoes');
+  hoes.append(gemaaktVoor(p));
   if (p.hoes || p.hoesFotoId) {
     const img = maak('img');
     img.alt = '';
     img.loading = 'lazy';
+    img.draggable = false;
     img.onerror = () => img.remove();
     if (p.hoes) img.src = p.hoes;
     else fotoUrl(p.hoesFotoId).then((u) => { if (u) img.src = u; });
     hoes.append(img);
   }
-  hoes.onclick = () => openPlaat(p);
-
-  const onder = maak('div', 'onder');
-  onder.append(maak('b', null, titel || (p.status === 'bezig' ? '…' : '?')));
-  onder.append(maak('span', null, [artiest, p.jaar].filter(Boolean).join(' · ')));
-  k.append(hoes, onder);
-
-  if (p.status === 'twijfel' || p.status === 'onbekend') {
-    const acties = maak('div', 'acties');
-    const foto = maak('button', 'knop hoofd');
-    foto.innerHTML = `${icoon('hoes')}Hoes`;
-    foto.onclick = () => vraagHoes(p);
-    const pen = maak('button', 'knop');
-    pen.innerHTML = `${icoon('pen')}Zelf invullen`;
-    pen.onclick = () => openPlaat(p);
-    acties.append(foto, pen);
-    k.append(acties);
-  }
+  hoes.append(maak('span', `badge ${p.status}`, STATUS_TEKST[p.status] ?? ''));
+  return hoes;
 }
 
-function scrollNaar(i, glad = true) {
-  const doos = $('#kaften');
-  const k = doos.children[i];
-  if (!k) return;
-  doos.scrollTo({ left: k.offsetLeft - (doos.clientWidth - k.offsetWidth) / 2, behavior: glad ? 'smooth' : 'instant' });
+function maakKaft(p, i) {
+  const k = maak('article');
+  k.dataset.i = i;
+  k.dataset.id = p.id;
+  vulKaft(k, p);
+  return k;
 }
 
-function stap(richting) {
-  const lijst = zichtbareKaften();
-  const i = lijst.findIndex((p) => p.id === staat.huidig);
-  const nieuw = Math.max(0, Math.min(lijst.length - 1, i + richting));
-  if (nieuw === i || !lijst[nieuw]) return;
-  staat.huidig = lijst[nieuw].id;
-  scrollNaar(nieuw);
+function vulKaft(k, p) {
+  if (!p) return;
+  const handtekening = [p.status, p.titel, p.artiest, p.hoes, p.hoesFotoId, p.rugTekst].join('|');
+  k.className = `kaft ${p.status}${k.classList.contains('vooraan') ? ' vooraan' : ''}`;
+  if (k.dataset.h === handtekening) return;
+  k.dataset.h = handtekening;
+  const hoes = hoesVan(p);
+  hoes.setAttribute('aria-label', [p.artiest, p.titel].filter(Boolean).join(' – ') || 'Onbekende plaat');
+  k.replaceChildren(hoes);
+}
+
+// De bak meldt een andere kaft vooraan.
+function bijWissel(i) {
+  const p = staat.lijst?.[i];
+  if (!p || p.id === staat.huidig) return;
+  staat.huidig = p.id;
+  geluid.tik();
   toonHuidig();
+  if (panorama.fotoId !== p.fotoId) renderPanorama();
 }
 
-// Welke kaft staat in het midden? Die is de huidige.
-let scrollTik = 0;
-function bijScrollen() {
-  cancelAnimationFrame(scrollTik);
-  scrollTik = requestAnimationFrame(() => {
-    const doos = $('#kaften');
-    const midden = doos.scrollLeft + doos.clientWidth / 2;
-    let beste = null;
-    let afstand = Infinity;
-    for (const k of doos.children) {
-      const d = Math.abs(k.offsetLeft + k.offsetWidth / 2 - midden);
-      if (d < afstand) {
-        afstand = d;
-        beste = k;
-      }
-    }
-    if (beste && beste.dataset.id !== staat.huidig) {
-      staat.huidig = beste.dataset.id;
-      toonHuidig();
-    }
-  });
+const middenVan = (p) => (p?.rugBox ? (p.rugBox.x_links + p.rugBox.x_rechts) / 2 : null);
+
+// Tijdens het bladeren schuift de foto mee, ook tussen twee ruggen in.
+function bijPositie(f) {
+  const lijst = staat.lijst ?? [];
+  if (!lijst.length || $('#panorama').hidden) return;
+  const i = Math.max(0, Math.min(lijst.length - 1, Math.floor(f)));
+  const a = lijst[i];
+  const b = lijst[Math.min(lijst.length - 1, i + 1)];
+  const op = (p) => p?.fotoId === panorama.fotoId && p.rugBox;
+  if (!op(a) && !op(b)) return;
+  const t = Math.max(0, Math.min(1, f - i));
+  const x = op(a) && op(b) ? middenVan(a) * (1 - t) + middenVan(b) * t : middenVan(op(a) ? a : b);
+  panorama.centreer(x);
+}
+
+// Slepen over de foto: de bak bladert mee, met de positie binnen de rug als breuk.
+function bijSlepenFoto(x) {
+  const lijst = staat.lijst ?? [];
+  const opFoto = [];
+  lijst.forEach((p, n) => { if (p.fotoId === panorama.fotoId && p.rugBox) opFoto.push({ n, box: p.rugBox }); });
+  if (!opFoto.length) return;
+  const k = plekOpFoto(opFoto.map((o) => o.box), x);
+  const dichtst = Math.max(0, Math.min(opFoto.length - 1, Math.round(k)));
+  bak.zetPositie(opFoto[dichtst].n + (k - dichtst));
+}
+
+function bijLosFoto() {
+  bak.ga(bak.index);
+}
+
+async function fotoMeta(fotoId) {
+  if (!staat.fotoMeta.has(fotoId)) {
+    const foto = await haalFoto(fotoId);
+    if (!foto) return null;
+    if (!staat.fotoUrls.has(fotoId)) staat.fotoUrls.set(fotoId, URL.createObjectURL(foto.blob));
+    staat.fotoMeta.set(fotoId, { id: fotoId, url: staat.fotoUrls.get(fotoId), breedte: foto.breedte, hoogte: foto.hoogte, bereik: foto.bereik ?? null });
+  }
+  return staat.fotoMeta.get(fotoId);
+}
+
+async function renderPanorama() {
+  const doos = $('#panorama');
+  const p = staat.perId.get(staat.huidig);
+  if (!p?.fotoId || !p.rugBox) {
+    doos.hidden = true;
+    return;
+  }
+  const meta = await fotoMeta(p.fotoId);
+  if (!meta || staat.huidig !== p.id || !actief('vak')) return;
+  doos.hidden = false;
+  const ruggen = platenInVak(staat.platen, staat.vak)
+    .filter((x) => x.fotoId === p.fotoId && x.rugBox)
+    .map((x) => ({ id: x.id, status: x.status, box: x.rugBox }));
+  panorama.toon(meta, ruggen);
+  panorama.markeer(staat.huidig);
+  bijPositie(bak.f);
 }
 
 function toonHuidig() {
-  const lijst = zichtbareKaften();
+  const lijst = staat.lijst ?? [];
   const i = lijst.findIndex((p) => p.id === staat.huidig);
-  $('#kaftTeller').textContent = lijst.length ? `${i + 1} / ${lijst.length}` : '';
-  $('#vorige').disabled = i <= 0;
-  $('#volgende').disabled = i >= lijst.length - 1;
-  for (const k of $('#kaften').children) k.classList.toggle('vooraan', k.dataset.id === staat.huidig);
-  $('#vakBalk').querySelectorAll('.streep').forEach((s) => s.classList.toggle('doel', s.dataset.id === staat.huidig));
-  clearTimeout(toonHuidig.timer);
-  toonHuidig.timer = setTimeout(toonRug, 120);
+  const p = lijst[i];
+  if (panorama?.ruggen) panorama.markeer(staat.huidig);
+  renderPlekKaart(p, i, lijst.length);
 }
 
-// De strook van het vak: één streepje per plaat; tik om erheen te gaan.
-function renderVakBalk() {
-  const balk = $('#vakBalk');
-  balk.innerHTML = '';
-  for (const p of platenInVak(staat.platen, staat.vak)) {
-    const s = maak('span', `streep ${p.status}`);
-    s.dataset.id = p.id;
-    balk.append(s);
+function renderPlekKaart(p, i, aantal) {
+  const kaart = $('#plekKaart');
+  if (!p) {
+    kaart.replaceChildren();
+    return;
   }
-  balk.hidden = !balk.children.length;
+  const { index, totaal } = plekInVak(p, staat.platen);
+  const boven = maak('div', 'boven');
+  boven.append(maak('span', `stip ${p.status}`), maak('span', null, `Plek ${index + 1} van ${totaal} · ${STATUS_TEKST[p.status] ?? ''}`));
+  if (staat.alleenOpen) boven.append(maak('span', null, `· ${i + 1}/${aantal} open`));
+
+  const hoofd = maak('div', 'hoofd');
+  const tekst = maak('div');
+  tekst.append(maak('h3', null, p.titel || p.gelezen?.titel || (p.status === 'bezig' ? '…' : 'Onbekende plaat')));
+  tekst.append(maak('div', 'wie', [p.artiest || p.gelezen?.artiest, p.jaar, p.label].filter(Boolean).join(' · ') || p.rugTekst || ''));
+  hoofd.append(tekst, hartKnop(p));
+
+  const acties = maak('div', 'acties');
+  const open = p.status === 'twijfel' || p.status === 'onbekend';
+  const hoes = maak('button', `knop${open ? ' hoofd' : ''}`);
+  hoes.innerHTML = `${icoon('hoes')}Hoes`;
+  hoes.onclick = () => vraagHoes(p);
+  const meer = maak('button', 'knop');
+  meer.innerHTML = open ? `${icoon('pen')}Invullen` : 'Details';
+  meer.onclick = () => openPlaat(p);
+  const pijlen = maak('span', 'pijlen');
+  const vorige = maak('button', 'rond');
+  vorige.innerHTML = icoon('links');
+  vorige.setAttribute('aria-label', 'Vorige plaat');
+  vorige.disabled = i <= 0;
+  vorige.onclick = () => bak.ga(bak.index - 1);
+  const volgende = maak('button', 'rond');
+  volgende.innerHTML = icoon('rechts');
+  volgende.setAttribute('aria-label', 'Volgende plaat');
+  volgende.disabled = i >= aantal - 1;
+  volgende.onclick = () => bak.ga(bak.index + 1);
+  pijlen.append(vorige, volgende);
+  acties.append(hoes, meer, pijlen);
+  kaart.replaceChildren(boven, hoofd, acties);
+}
+
+function hartKnop(p) {
+  const knop = maak('button', `hart${p.favoriet ? ' aan' : ''}`);
+  knop.innerHTML = icoon(p.favoriet ? 'hartvol' : 'hart');
+  knop.setAttribute('aria-label', p.favoriet ? 'Uit favorieten' : 'Favoriet');
+  knop.setAttribute('aria-pressed', String(!!p.favoriet));
+  knop.onclick = (e) => {
+    e.stopPropagation();
+    p.favoriet = !p.favoriet;
+    if (p.favoriet) geluid.goed();
+    bewaarPlaten([p]);
+  };
+  return knop;
 }
 
 function naarPlaatInVak(id) {
   const p = staat.perId.get(id);
   if (!p) return;
-  if (staat.alleenOpen && p.status !== 'twijfel' && p.status !== 'onbekend') {
-    staat.alleenOpen = false;
-    staat.huidig = id;
-    renderVak();
-    return;
-  }
+  if (staat.alleenOpen && p.status !== 'twijfel' && p.status !== 'onbekend') staat.alleenOpen = false;
   staat.huidig = id;
-  const i = zichtbareKaften().findIndex((x) => x.id === id);
-  scrollNaar(i);
-  toonHuidig();
-}
-
-// Uitsnede van de vakfoto rond de huidige rug: zo zie je waar hij staat.
-async function toonRug() {
-  const doos = $('#rugBeeld');
-  const p = staat.perId.get(staat.huidig);
-  if (!p?.fotoId || !p.rugBox) {
-    doos.innerHTML = '';
-    return;
-  }
-  let u = staat.uitsneden.get(p.id);
-  if (!u) {
-    const foto = await haalFoto(p.fotoId);
-    if (!foto) return;
-    u = await rugUitsnede(foto.blob, p.rugBox, foto.breedte, foto.hoogte, 640, 0.6);
-    staat.uitsneden.set(p.id, u);
-  }
-  if (staat.huidig !== p.id) return;
-  const wrap = maak('div', 'uitsnede');
-  const img = maak('img');
-  img.src = u.url;
-  img.alt = '';
-  const m = maak('div', 'markeer');
-  m.style.left = `${u.markeer.links}%`;
-  m.style.width = `${u.markeer.breedte}%`;
-  wrap.append(img, m);
-  doos.replaceChildren(wrap);
+  renderVak();
 }
 
 // ---------- Plaat-blad ----------
@@ -687,7 +762,22 @@ async function openPlaat(plaat) {
   if (!dlg.open) dlg.showModal();
 }
 
-// ---------- Kast ----------
+// ---------- Collectie ----------
+function hoesKaart(p, { metVak = true } = {}) {
+  const kaart = maak('article', 'hoeskaart');
+  kaart.tabIndex = 0;
+  kaart.setAttribute('role', 'button');
+  const hoes = hoesVan(p);
+  hoes.append(hartKnop(p));
+  if (metVak) hoes.append(maak('span', 'vakchip', vakNaam(p.vakId)));
+  kaart.append(hoes);
+  kaart.append(maak('b', null, p.titel || p.gelezen?.titel || (p.status === 'bezig' ? '…' : 'Onbekende plaat')));
+  kaart.append(maak('span', 'wie', [p.artiest || p.gelezen?.artiest, p.jaar].filter(Boolean).join(' · ') || ' '));
+  kaart.onclick = () => openVak(p.vakId, p.id);
+  kaart.onkeydown = (e) => { if (e.key === 'Enter') openVak(p.vakId, p.id); };
+  return kaart;
+}
+
 function lijstVan(platen) {
   const ul = maak('ul', 'lijst');
   for (const p of platen) {
@@ -705,82 +795,216 @@ function lijstVan(platen) {
   return ul;
 }
 
+const MAX_IN_RASTER = 400;
+
+function renderCollectie() {
+  const { tekst, genre, decennium, status } = staat.zoek;
+  const zoektIets = !!(tekst.trim() || genre || decennium || status);
+  let resultaat = tekst.trim() || genre || decennium ? zoek(staat.platen, staat.zoek) : [...staat.platen];
+  if (status === 'herkend') resultaat = resultaat.filter((p) => p.status === 'herkend');
+  if (status === 'open') resultaat = resultaat.filter((p) => p.status === 'twijfel' || p.status === 'onbekend');
+  const t = telling(staat.platen);
+  $('#collectieSub').textContent = t.totaal
+    ? `${t.totaal} platen · ${t.herkend} herkend · ${t.twijfel + t.onbekend} niet herkend`
+    : '';
+  $('#collectieLeeg').hidden = staat.platen.length > 0;
+
+  // Filters
+  const chips = $('#facetten');
+  chips.innerHTML = '';
+  const chip = (label, aan, actie) => {
+    const b = maak('button', aan ? 'aan' : '', label);
+    b.onclick = () => { actie(); renderCollectie(); };
+    chips.append(b);
+  };
+  chip('Herkend', status === 'herkend', () => { staat.zoek.status = status === 'herkend' ? '' : 'herkend'; });
+  chip('Niet herkend', status === 'open', () => { staat.zoek.status = status === 'open' ? '' : 'open'; });
+  const { genres, decennia } = facetten(staat.platen);
+  if (decennia.length) chips.append(maak('span', 'scheiding'));
+  for (const d of decennia) chip(`'${String(d).slice(2)}`, decennium === d, () => { staat.zoek.decennium = decennium === d ? null : d; });
+  if (genres.length) chips.append(maak('span', 'scheiding'));
+  for (const g of genres.slice(0, 14)) chip(g, genre === g, () => { staat.zoek.genre = genre === g ? '' : g; });
+  const filtersAan = !!(genre || decennium || status);
+  $('#filterKnop span').textContent = filtersAan ? 'Filters •' : 'Filters';
+
+  // Waar de treffers staan: de kast met oplichtende ruggen.
+  const doos = $('#zoekKast');
+  doos.replaceChildren();
+  if (zoektIets && resultaat.length) doos.append(renderKast({ treffers: new Set(resultaat.map((p) => p.id)) }));
+
+  const gesorteerd = sorteer(resultaat, staat.sorteer).slice(0, MAX_IN_RASTER);
+  const grid = $('#collectieGrid');
+  if (staat.weergave === 'lijst') {
+    grid.className = '';
+    grid.replaceChildren(lijstVan(gesorteerd));
+  } else {
+    grid.className = 'raster';
+    grid.replaceChildren(...gesorteerd.map((p) => hoesKaart(p)));
+  }
+  if (zoektIets && !resultaat.length) grid.replaceChildren(maak('p', 'leeg', 'Niets gevonden'));
+}
+
+// ---------- Favorieten ----------
+function renderFavorieten() {
+  const favs = sorteer(staat.platen.filter((p) => p.favoriet), 'artiest');
+  $('#favorietenSub').textContent = favs.length ? `${favs.length} ${favs.length === 1 ? 'plaat' : 'platen'}` : '';
+  $('#favorietenLeeg').hidden = favs.length > 0;
+  $('#favorietenGrid').replaceChildren(...favs.map((p) => hoesKaart(p)));
+}
+
+// ---------- Platenkast ----------
 // De kast als raster, met per vak een streepje per plaat in de kleur van zijn status.
 function renderKast({ treffers = null } = {}) {
   const kast = opslag.kast;
   const grid = maak('div', 'kastgrid');
   grid.style.gridTemplateColumns = `repeat(${kast.kolommen}, 1fr)`;
   if (treffers) grid.classList.add('zoekt');
-  for (let r = 0; r < kast.rijen; r++) {
-    for (let k = 0; k < kast.kolommen; k++) {
-      const id = vakId(r, k);
-      const vak = maak('button', 'vak');
-      vak.dataset.vak = id;
-      vak.setAttribute('aria-label', `Vak ${vakNaam(id)}`);
-      const inVak = platenInVak(staat.platen, id);
-      const t = telling(staat.platen, id);
-      vak.append(maak('span', 'naam', vakNaam(id)));
-      if (t.totaal) {
-        const aantal = maak('span', 'aantal');
-        aantal.append(maak('b', 'goed', String(t.herkend)));
-        const open = t.twijfel + t.onbekend;
-        if (open) aantal.append(maak('b', 'open', String(open)));
-        vak.append(aantal);
-      } else {
-        const leeg = maak('span', 'leegteken');
-        leeg.innerHTML = icoon('camera');
-        vak.append(leeg);
-      }
-      if (staat.bezig.has(id)) vak.classList.add('bezig');
-      const ruggen = maak('div', 'ruggen');
-      if (inVak.length > 30) ruggen.classList.add('vol');
-      for (const p of inVak) {
-        const s = maak('span', `streep ${p.status}`);
-        if (treffers?.has(p.id)) {
-          s.classList.add('treffer');
-          vak.classList.add('heeft-treffer');
-        }
-        ruggen.append(s);
-      }
-      vak.append(ruggen);
-      vak.onclick = () => openVak(id);
-      grid.append(vak);
+  for (const id of alleVakken(kast)) {
+    const vak = maak('button', 'vak');
+    vak.dataset.vak = id;
+    const inVak = platenInVak(staat.platen, id);
+    vak.setAttribute('aria-label', `Vak ${vakNaam(id)}, ${inVak.length} platen`);
+    vak.append(maak('span', 'naam', vakNaam(id)));
+    if (!inVak.length) {
+      const leeg = maak('span', 'leegteken');
+      leeg.innerHTML = icoon('camera');
+      vak.append(leeg);
     }
+    if (staat.bezig.has(id)) vak.classList.add('bezig');
+    const ruggen = maak('div', 'ruggen');
+    if (inVak.length > 30) ruggen.classList.add('vol');
+    for (const p of inVak) {
+      const s = maak('span', `streep ${p.status}`);
+      if (treffers?.has(p.id)) {
+        s.classList.add('treffer');
+        vak.classList.add('heeft-treffer');
+      }
+      ruggen.append(s);
+    }
+    vak.append(ruggen);
+    // Bij zoeken: naar de eerste treffer in dit vak.
+    vak.onclick = () => openVak(id, treffers ? inVak.find((p) => treffers.has(p.id))?.id ?? null : null);
+    grid.append(vak);
   }
   return grid;
 }
 
+// De foto waar de meeste platen van een vak vandaan komen.
+function hoofdFoto(inVak) {
+  const tel = new Map();
+  for (const p of inVak) if (p.fotoId && p.rugBox) tel.set(p.fotoId, (tel.get(p.fotoId) ?? 0) + 1);
+  return [...tel.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
+function vakKaart(id) {
+  const inVak = platenInVak(staat.platen, id);
+  const t = telling(staat.platen, id);
+  const kaart = maak('button', 'vakkaart');
+  if (staat.bezig.has(id)) kaart.classList.add('bezig');
+  const foto = maak('div', 'foto');
+  const strook = maak('div', 'strook');
+  const fotoId = hoofdFoto(inVak);
+  if (fotoId) {
+    const img = maak('img');
+    img.alt = '';
+    foto.append(img);
+    fotoMeta(fotoId).then((m) => {
+      if (!m) return;
+      img.src = m.url;
+      const midden = m.bereik?.midden ?? m.hoogte / 2;
+      img.style.objectPosition = `50% ${((midden / m.hoogte) * 100).toFixed(1)}%`;
+      strook.replaceChildren(...inVak.filter((p) => p.fotoId === fotoId).map((p) => {
+        const i = maak('i', p.status);
+        i.style.left = `${(p.rugBox.x_links / m.breedte) * 100}%`;
+        i.style.width = `${((p.rugBox.x_rechts - p.rugBox.x_links) / m.breedte) * 100}%`;
+        return i;
+      }));
+    });
+  } else {
+    strook.classList.add('gelijk');
+    strook.append(...inVak.map((p) => maak('i', p.status)));
+  }
+  kaart.append(foto, strook);
+  const onder = maak('div', 'onder');
+  const tekst = maak('div');
+  tekst.append(maak('h2', null, `Vak ${vakNaam(id)}`));
+  const tel = maak('div', 'tel');
+  tel.append(maak('span', null, `${t.totaal} platen`));
+  const goed = maak('span');
+  goed.append(maak('span', 'stip herkend'), `${t.herkend}`);
+  const open = maak('span');
+  open.append(maak('span', 'stip onbekend'), `${t.twijfel + t.onbekend}`);
+  tel.append(goed, open);
+  tekst.append(tel);
+  const pijl = maak('span', 'pijltje');
+  pijl.innerHTML = icoon('rechts');
+  onder.append(tekst, pijl);
+  kaart.append(onder);
+  kaart.onclick = () => openVak(id);
+  return kaart;
+}
+
+function leegVakKaart(id) {
+  const kaart = maak('button', 'vakkaart nieuw');
+  const onder = maak('div', 'onder');
+  const tekst = maak('div');
+  tekst.append(maak('h2', null, vakNaam(id)), maak('div', 'sub', staat.bezig.has(id) ? 'Bezig…' : 'Nog geen foto'));
+  const cam = maak('span');
+  cam.innerHTML = icoon('camera');
+  onder.append(tekst, cam);
+  kaart.append(onder);
+  kaart.onclick = () => openVak(id);
+  return kaart;
+}
+
 function renderKastScherm() {
-  const { tekst, genre, decennium } = staat.zoek;
-  const zoektIets = !!(tekst.trim() || genre || decennium);
-  const resultaat = zoektIets ? zoek(staat.platen, staat.zoek) : [];
-  const grid = renderKast({ treffers: zoektIets ? new Set(resultaat.map((p) => p.id)) : null });
+  const kast = opslag.kast;
+  const vakken = alleVakken(kast);
+  const t = telling(staat.platen);
+  $('#kastSub').textContent = `${vakken.length} vakken · ${t.totaal} platen`;
+  const grid = renderKast();
   grid.id = 'kastKaart';
   $('#kastKaart').replaceWith(grid);
-  const totaal = telling(staat.platen);
-  $('#telTotaal').textContent = totaal.totaal;
-  $('#telHerkend').textContent = totaal.herkend;
-  $('#telNiet').textContent = totaal.twijfel + totaal.onbekend;
-  $('#kastHint').hidden = staat.platen.length > 0;
-
-  const { genres, decennia } = facetten(staat.platen);
-  const chips = $('#facetten');
-  chips.innerHTML = '';
-  for (const d of decennia) {
-    const b = maak('button', decennium === d ? 'aan' : '', `'${String(d).slice(2)}`);
-    b.onclick = () => { staat.zoek.decennium = decennium === d ? null : d; renderKastScherm(); };
-    chips.append(b);
+  const kaarten = [];
+  const leeg = [];
+  for (const id of vakken) {
+    if (platenInVak(staat.platen, id).length) kaarten.push(vakKaart(id));
+    else leeg.push(leegVakKaart(id));
   }
-  for (const g of genres.slice(0, 14)) {
-    const b = maak('button', genre === g ? 'aan' : '', g);
-    b.onclick = () => { staat.zoek.genre = genre === g ? '' : g; renderKastScherm(); };
-    chips.append(b);
-  }
+  const rest = maak('div', 'leegvakken');
+  rest.append(...leeg);
+  $('#vakKaarten').replaceChildren(...kaarten, ...(leeg.length ? [rest] : []));
+}
 
-  const gesorteerd = resultaat.sort((a, b) => a.vakId.localeCompare(b.vakId) || a.positie - b.positie).slice(0, 200);
-  const lijst = lijstVan(gesorteerd);
-  lijst.id = 'zoekLijst';
-  $('#zoekLijst').replaceWith(lijst);
+// ---------- Scannen: eerst het vak, dan de foto ----------
+function openScan() {
+  const kast = opslag.kast;
+  const grid = $('#scanKast');
+  grid.style.gridTemplateColumns = `repeat(${kast.kolommen}, 1fr)`;
+  grid.replaceChildren(...alleVakken(kast).map((id) => {
+    const b = maak('button');
+    if (id === staat.vak) b.classList.add('laatst');
+    const n = platenInVak(staat.platen, id).length;
+    b.append(vakNaam(id), maak('small', null, n ? `${n} platen` : 'leeg'));
+    b.onclick = () => {
+      staat.scanVak = id;
+      // Meteen de foto kiezen: dat moet binnen deze tik gebeuren.
+      $('#scanInvoer').click();
+      $('#scanDialoog').close();
+    };
+    return b;
+  }));
+  $('#scanDialoog').showModal();
+}
+
+// ---------- Kastmaat ----------
+function renderMaat() {
+  const kast = opslag.kast;
+  $('#maatRijen').textContent = kast.rijen;
+  $('#maatKolommen').textContent = kast.kolommen;
+  const voorbeeld = $('#maatVoorbeeld');
+  voorbeeld.style.gridTemplateColumns = `repeat(${kast.kolommen}, 1fr)`;
+  voorbeeld.replaceChildren(...alleVakken(kast).map(() => maak('i')));
 }
 
 // ---------- Instellingen ----------
@@ -837,12 +1061,78 @@ async function laadPlaten() {
   synchroniseer();
 }
 
+async function leesFotoBestand(bestand) {
+  const bmp = await createImageBitmap(bestand);
+  const jpeg = await naarJpeg(bmp, bmp.width, bmp.height);
+  bmp.close?.();
+  return jpeg;
+}
+
 function start() {
   document.body.classList.toggle('artifact', alsArtifact());
 
+  bak = new Bak($('#kaften'), {
+    bijPositie,
+    bijWissel,
+    bijTik: (i) => { const p = staat.lijst?.[i]; if (p) openPlaat(p); },
+  });
+  panorama = new Panorama($('#panorama'), { bijSlepen: bijSlepenFoto, bijLos: bijLosFoto });
+
+  // Navigatie
   $('#naarKast').onclick = () => toonScherm('kast');
   $('#naarInstellingen').onclick = () => toonScherm(actief('instellingen') ? 'kast' : 'instellingen');
-  $('#zoekveld').oninput = (e) => { staat.zoek.tekst = e.target.value; renderKastScherm(); };
+  $('#discogsKnop').onclick = naarDiscogs;
+  for (const t of document.querySelectorAll('.tabs [data-tab]')) {
+    t.onclick = () => (t.dataset.tab === 'scannen' ? openScan() : toonScherm(t.dataset.tab));
+  }
+
+  // Collectie
+  $('#zoekveld').oninput = (e) => { staat.zoek.tekst = e.target.value; renderCollectie(); };
+  $('#filterKnop').onclick = () => {
+    const open = $('#facetten').hidden;
+    $('#facetten').hidden = !open;
+    $('#filterKnop').setAttribute('aria-expanded', String(open));
+  };
+  const sorteerKeuze = $('#sorteer');
+  for (const [waarde, label] of Object.entries(SORTERINGEN)) {
+    const o = maak('option', null, label);
+    o.value = waarde;
+    sorteerKeuze.append(o);
+  }
+  sorteerKeuze.value = staat.sorteer;
+  sorteerKeuze.onchange = () => { staat.sorteer = sorteerKeuze.value; localStorage.setItem('lp.sorteer', staat.sorteer); renderCollectie(); };
+  const weergave = (w) => {
+    staat.weergave = w;
+    localStorage.setItem('lp.weergave', w);
+    $('#alsRaster').setAttribute('aria-pressed', String(w === 'raster'));
+    $('#alsLijst').setAttribute('aria-pressed', String(w === 'lijst'));
+    renderCollectie();
+  };
+  $('#alsRaster').onclick = () => weergave('raster');
+  $('#alsLijst').onclick = () => weergave('lijst');
+  $('#alsRaster').setAttribute('aria-pressed', String(staat.weergave === 'raster'));
+  $('#alsLijst').setAttribute('aria-pressed', String(staat.weergave === 'lijst'));
+
+  // Platenkast
+  $('#vakToevoegen').onclick = () => { renderMaat(); $('#maatDialoog').showModal(); };
+  for (const b of document.querySelectorAll('[data-maat]')) {
+    b.onclick = () => {
+      const kast = opslag.kast;
+      kast[b.dataset.maat] = Math.max(1, Math.min(12, kast[b.dataset.maat] + Number(b.dataset.stap)));
+      opslag.kast = kast;
+      renderMaat();
+      verversOverzicht();
+    };
+  }
+
+  // Scannen
+  $('#scanInvoer').onchange = (e) => {
+    const bestand = e.target.files[0];
+    e.target.value = '';
+    if (!bestand || !staat.scanVak) return;
+    openVak(staat.scanVak);
+    fotoGekozen(bestand, staat.scanVak).catch((fout) => meld(fout.message ?? String(fout)));
+  };
 
   // Vak
   $('#terug').onclick = () => toonScherm('kast');
@@ -861,10 +1151,7 @@ function start() {
     if (!bestand || !doel) return;
     geluid.klik();
     try {
-      const bmp = await createImageBitmap(bestand);
-      const jpeg = await naarJpeg(bmp, bmp.width, bmp.height);
-      bmp.close?.();
-      await verwerkHoes(jpeg, doel);
+      await verwerkHoes(await leesFotoBestand(bestand), doel);
     } catch (fout) {
       meld(fout.message ?? String(fout));
     }
@@ -872,35 +1159,30 @@ function start() {
   $('#filterOpen').onclick = () => {
     staat.alleenOpen = !staat.alleenOpen;
     staat.behoud.clear();
-    delete $('#kaften').dataset.sleutel;
+    staat.bakSleutel = null;
     renderVak();
   };
   $('#vakLeeg').onclick = async () => {
     if (!(await bevestig(`Vak ${vakNaam(staat.vak)} leegmaken?`))) return;
     await verwijderPlaten(platenInVak(staat.platen, staat.vak));
   };
-  $('#vorige').onclick = () => stap(-1);
-  $('#volgende').onclick = () => stap(1);
-  $('#kaften').addEventListener('scroll', bijScrollen, { passive: true });
-  $('#vakBalk').onclick = (e) => {
-    const s = e.target.closest('.streep');
-    if (s) naarPlaatInVak(s.dataset.id);
-  };
   document.addEventListener('keydown', (e) => {
-    if (!actief('vak') || document.querySelector('dialog[open]') || e.target.matches('input, textarea')) return;
-    if (e.key === 'ArrowLeft') stap(-1);
-    if (e.key === 'ArrowRight') stap(1);
+    if (!actief('vak') || document.querySelector('dialog[open]') || e.target.matches('input, textarea, select')) return;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') bak.ga(bak.index - 1);
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') bak.ga(bak.index + 1);
   });
+  addEventListener('resize', () => { if (actief('vak')) renderPanorama(); });
 
   // Instellingen
   $('#claudeSleutel').onchange = (e) => { opslag.claude = e.target.value; };
   for (const r of document.querySelectorAll('input[name="niveau"]')) {
     r.onchange = () => { if (r.checked) opslag.niveau = r.value; };
   }
-  $('#discogsToken').onchange = (e) => { opslag.discogs = e.target.value; $('#discogsWie').textContent = ''; verversSyncTeller(); };
+  $('#discogsToken').onchange = (e) => { opslag.discogs = e.target.value; $('#discogsWie').textContent = ''; verversSyncTeller(); verversDiscogsKnop(); };
   $('#autoDiscogs').onchange = (e) => { opslag.auto = e.target.checked; if (e.target.checked) synchroniseer(); };
   $('#discogsTest').onclick = async () => {
     opslag.discogs = $('#discogsToken').value;
+    verversDiscogsKnop();
     try {
       const naam = await discogs().identiteit();
       $('#discogsWie').textContent = `✓ ${naam}`;
@@ -923,9 +1205,11 @@ function start() {
 
   for (const dlg of document.querySelectorAll('dialog')) {
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+    for (const s of dlg.querySelectorAll('.sluiten')) s.addEventListener('click', () => dlg.close());
   }
 
   verversSyncTeller();
+  verversDiscogsKnop();
   if (!opslag.claude && !alsArtifact()) toonScherm('instellingen');
   else toonScherm('kast');
   laadPlaten();

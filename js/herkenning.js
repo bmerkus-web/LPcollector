@@ -2,6 +2,7 @@
 // De SDK wordt pas geladen bij de eerste foto, zodat de app ook zonder netwerk opent.
 // Als artifact gaat de vraag via Claude zelf (capaciteit "sample"): geen API-sleutel nodig.
 import { alsArtifact, capaciteit } from './omgeving.js';
+import { SOORTEN, voegSamen } from './ruggen.js';
 
 // Hoe grondig (en duur) de herkenning is; te kiezen in Instellingen.
 // Alleen modellen met een terugval bij een weigering krijgen die mee.
@@ -49,6 +50,34 @@ export const RUGGEN_SCHEMA = {
   additionalProperties: false,
 };
 
+// Antwoord per genummerde strook (zie rugStroken in beeld.js).
+const LEZING = {
+  tekst: { type: 'string' },
+  artiest: { type: 'string' },
+  titel: { type: 'string' },
+  catalogusnummer: { type: 'string' },
+  label: { type: 'string' },
+  jaar: { type: 'string' },
+  genre: { type: 'string' },
+  leesbaarheid: { type: 'string', enum: LEESBAARHEID },
+};
+export const STROKEN_SCHEMA = {
+  type: 'object',
+  properties: {
+    stroken: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { nr: { type: 'integer' }, soort: { type: 'string', enum: SOORTEN }, ...LEZING },
+        required: ['nr', 'soort', ...Object.keys(LEZING)],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['stroken'],
+  additionalProperties: false,
+};
+
 export const HOES_SCHEMA = {
   type: 'object',
   properties: {
@@ -82,6 +111,23 @@ Ignore records lying flat, covers facing the camera and anything that is not a s
 Skip a spine at the image edge unless more than half of it is visible. Never invent a title that is not supported by what is visible.`;
 }
 
+export function strokenPrompt(aantal) {
+  return `The first image is a photo of vinyl LP records standing side by side in a shelf.
+The second image shows the same photo cut into ${aantal} numbered strips, one per detected record spine, from left to right in the photo.
+Each strip is straightened and turned a quarter: the top of the spine is on the left, the left side of the spine is at the bottom of the strip.
+The cuts were made by an edge detector, so a strip can show part of a spine, a bit of a neighbour, or something that is not a record.
+
+Give at least one entry for every strip number from 1 to ${aantal}, in order:
+- soort "plaat" when the strip shows a record spine; "deel_van_vorige" when it is the same record as the strip before it (the spine was cut in two); "geen_plaat" for the shelf, wall, floor or a gap, and for a spine at the edge of the photo of which less than half is visible.
+- If one strip clearly shows two or more spines, give one entry per spine with the same nr, from the bottom of the strip to the top.
+- tekst: all text you can read on that spine, verbatim.
+- artiest and titel: your best reading of the artist and album title ("" if unknown). Use the photo for colours and context.
+- catalogusnummer and label: if printed on the spine, else "".
+- jaar and genre: ${JAAR_GENRE}
+- leesbaarheid: "goed" when artist and title are clearly readable; "matig" when partly readable or completed from your knowledge of real releases; "onleesbaar" when worn, blank or too small.
+Never invent a title that is not supported by what is visible. Fill every field; use "" for unknown text.`;
+}
+
 export const HOES_PROMPT = `This photo shows the front cover, back cover or label of a vinyl record.
 Identify the release: artist, album title, record label, catalogue number and year, as far as visible or certain.
 genre: ${JAAR_GENRE}
@@ -97,14 +143,15 @@ export function leesAntwoord(antwoord) {
 }
 
 // Als artifact: de vraag via Claude zelf, met het schema in de opdracht.
-async function vraagViaArtifact(beeld, tekst, schema) {
+async function vraagViaArtifact(beelden, tekst, schema) {
+  const lijst = Array.isArray(beelden) ? beelden : [beelden];
   const sample = await capaciteit('sample');
   if (!sample) throw new Error('Herkenning is hier niet beschikbaar');
   const grenzen = await sample.limits?.();
   if (grenzen && !grenzen.images) throw new Error('Foto\'s worden hier niet ondersteund');
   const opdracht = `${tekst}\n\nAnswer with only a JSON object that matches this JSON schema, nothing else:\n${JSON.stringify(schema)}`;
   try {
-    return await sample.json(opdracht, { images: [beeld.blob], modelTier: 'default', cache: false });
+    return await sample.json(opdracht, { images: lijst.map((b) => b.blob), modelTier: 'default', cache: false });
   } catch (fout) {
     if (fout?.code === 'not_granted') throw new Error('Geen toestemming voor herkenning');
     if (fout?.code === 'rate_limited') throw new Error('Even te veel verzoeken, probeer zo opnieuw');
@@ -151,12 +198,24 @@ function beeldBlok(base64) {
 }
 
 // Leest de ruggen op een foto (beeld: blob, base64, breedte, hoogte). Geeft ruggen van links naar rechts.
-export async function leesRuggen(apiSleutel, beeld, niveau = 'beste') {
+// Met stroken ({blad, ruggen}: de ruggen die de foto zelf liet zien) leest het model
+// per strook en komen de plekken uit de foto; anders zoekt het model zelf de ruggen.
+export async function leesRuggen(apiSleutel, beeld, niveau = 'beste', stroken = null) {
+  if (stroken?.ruggen?.length >= 3) return leesStroken(apiSleutel, beeld, niveau, stroken);
   const tekst = ruggenPrompt(beeld.breedte, beeld.hoogte);
   const json = alsArtifact()
     ? await vraagViaArtifact(beeld, tekst, RUGGEN_SCHEMA)
     : await vraag(apiSleutel, [beeldBlok(beeld.base64), { type: 'text', text: tekst }], RUGGEN_SCHEMA, niveau);
   return schoonRuggen(json?.ruggen ?? [], beeld.breedte);
+}
+
+async function leesStroken(apiSleutel, foto, niveau, { blad, ruggen, overzicht }) {
+  const beeld = overzicht ?? foto;
+  const tekst = strokenPrompt(ruggen.length);
+  const json = alsArtifact()
+    ? await vraagViaArtifact([beeld, blad], tekst, STROKEN_SCHEMA)
+    : await vraag(apiSleutel, [beeldBlok(beeld.base64), beeldBlok(blad.base64), { type: 'text', text: tekst }], STROKEN_SCHEMA, niveau);
+  return voegSamen(ruggen, json?.stroken ?? []);
 }
 
 // Coördinaten binnen de foto houden en de ruggen op volgorde zetten.
