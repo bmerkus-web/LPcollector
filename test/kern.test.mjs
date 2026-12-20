@@ -313,6 +313,7 @@ test('Kaften: telling per vak, filter op niet herkend, vaste kleur per artiest',
     { id: 'd', vakId: '0-1', positie: 0, status: 'herkend' },
   ];
   assert.deepEqual(telling(platen, '0-0'), { herkend: 1, twijfel: 1, onbekend: 1, bezig: 0, totaal: 3 });
+  assert.deepEqual(telling(platen), { herkend: 2, twijfel: 1, onbekend: 1, bezig: 0, totaal: 4 });
   assert.deepEqual(kaftenInVak(platen, '0-0').map((p) => p.id), ['b', 'c', 'a']);
   assert.deepEqual(kaftenInVak(platen, '0-0', true).map((p) => p.id), ['b', 'c']);
   // Een plaat die je net herkend hebt, blijft in het filter staan tot je het filter loslaat.
