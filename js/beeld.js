@@ -58,11 +58,12 @@ export function blobNaarBase64(blob) {
 }
 
 // Uitsnede rond één rug, met wat ruimte links en rechts, als data-URL.
-export async function rugUitsnede(blob, box, fotoBreedte, fotoHoogte, maxHoogte = 360) {
-  const bitmap = await createImageBitmap(blob);
+// ruimte: hoeveel van de fotohoogte er minstens aan elke kant bij komt.
+export async function rugUitsnede(bron, box, fotoBreedte, fotoHoogte, maxHoogte = 360, ruimte = 0.25) {
+  const bitmap = bron instanceof Blob ? await createImageBitmap(bron) : bron;
   const rugBreedte = Math.max(box.x_rechts - box.x_links, 8);
-  // Genoeg ruimte rondom, ook bij smalle ruggen: minstens een kwart van de fotohoogte aan elke kant.
-  const marge = Math.max(rugBreedte * 3, fotoHoogte * 0.25);
+  // Genoeg ruimte rondom, ook bij smalle ruggen.
+  const marge = Math.max(rugBreedte * 3, fotoHoogte * ruimte);
   const x0 = Math.max(0, box.x_links - marge);
   const x1 = Math.min(fotoBreedte, box.x_rechts + marge);
   const schaal = Math.min(1, maxHoogte / fotoHoogte);
