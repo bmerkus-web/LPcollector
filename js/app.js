@@ -5,7 +5,7 @@ import { alsArtifact } from './omgeving.js';
 import { naarJpeg, voorbereidStroken } from './beeld.js';
 import { leesRuggen, leesHoes } from './herkenning.js';
 import { Discogs, naarPlaat } from './discogs.js';
-import { verwerkRuggen, identificeer, kies, teSynchroniseren } from './scan.js';
+import { verwerkRuggen, identificeer, kies, teSynchroniseren, plakPlaten, buurNa } from './scan.js';
 import { STANDAARD_KAST, vakNaam, alleVakken, platenInVak, plekInVak, verschuif } from './kast.js';
 import { zoek, facetten } from './zoeken.js';
 import { rangschik } from './match.js';
@@ -558,16 +558,20 @@ function renderPlekKaart(p, i, aantal) {
   const tekst = maak('div');
   tekst.append(maak('h3', null, p.titel || p.gelezen?.titel || (p.status === 'bezig' ? '…' : 'Onbekende plaat')));
   tekst.append(maak('div', 'wie', [p.artiest || p.gelezen?.artiest, p.jaar, p.label].filter(Boolean).join(' · ') || p.rugTekst || ''));
-  hoofd.append(tekst, hartKnop(p));
+  const meer = maak('button', 'rond meer');
+  meer.innerHTML = icoon('meer');
+  meer.setAttribute('aria-label', 'Samenvoegen of verwijderen');
+  meer.onclick = () => openBewerk(p);
+  hoofd.append(tekst, hartKnop(p), meer);
 
   const acties = maak('div', 'acties');
   const open = p.status === 'twijfel' || p.status === 'onbekend';
   const hoes = maak('button', `knop${open ? ' hoofd' : ''}`);
   hoes.innerHTML = `${icoon('hoes')}Hoes`;
   hoes.onclick = () => vraagHoes(p);
-  const meer = maak('button', 'knop');
-  meer.innerHTML = open ? `${icoon('pen')}Invullen` : 'Details';
-  meer.onclick = () => openPlaat(p);
+  const details = maak('button', 'knop');
+  details.innerHTML = open ? `${icoon('pen')}Invullen` : 'Details';
+  details.onclick = () => openPlaat(p);
   const pijlen = maak('span', 'pijlen');
   const vorige = maak('button', 'rond');
   vorige.innerHTML = icoon('links');
@@ -580,7 +584,7 @@ function renderPlekKaart(p, i, aantal) {
   volgende.disabled = i >= aantal - 1;
   volgende.onclick = () => bak.ga(bak.index + 1);
   pijlen.append(vorige, volgende);
-  acties.append(hoes, meer, pijlen);
+  acties.append(hoes, details, pijlen);
   kaart.replaceChildren(boven, hoofd, acties);
 }
 
@@ -596,6 +600,63 @@ function hartKnop(p) {
     bewaarPlaten([p]);
   };
   return knop;
+}
+
+// Samenvoegen met de buurman of verwijderen: voor een rug die in tweeën is gezien.
+function openBewerk(p) {
+  const dlg = $('#bewerkDialoog');
+  const el = $('.inhoud', dlg);
+  const inVak = platenInVak(staat.platen, p.vakId);
+  const i = inVak.findIndex((x) => x.id === p.id);
+  const sluit = maak('button', 'sluiten');
+  sluit.innerHTML = icoon('sluit');
+  sluit.setAttribute('aria-label', 'Sluiten');
+  sluit.onclick = () => dlg.close();
+  const kop = maak('h2', null, p.titel || p.gelezen?.titel || `Plek ${i + 1}`);
+  const lijst = maak('div', 'bewerklijst');
+  const buur = (q, richting) => {
+    const b = maak('button', 'bewerkknop');
+    b.innerHTML = icoon('samen');
+    const tekst = maak('span');
+    tekst.append(maak('b', null, richting < 0 ? 'Samenvoegen met vorige' : 'Samenvoegen met volgende'));
+    tekst.append(maak('small', null, `Plek ${i + 1 + richting} · ${q.titel || q.gelezen?.titel || q.rugTekst || STATUS_TEKST[q.status]}`));
+    const hoesje = maak('span', 'hoesje');
+    if (q.hoes) hoesje.style.backgroundImage = `url("${q.hoes}")`;
+    else hoesje.style.backgroundColor = kaftKleur(q.artiest || q.rugTekst || q.id);
+    b.append(tekst, hoesje);
+    b.onclick = async () => {
+      dlg.close();
+      await samenvoegen(p, q);
+    };
+    return b;
+  };
+  if (inVak[i - 1]) lijst.append(buur(inVak[i - 1], -1));
+  if (inVak[i + 1]) lijst.append(buur(inVak[i + 1], 1));
+  const weg = maak('button', 'bewerkknop gevaar');
+  weg.innerHTML = icoon('weg');
+  weg.append(maak('span', null, 'Verwijderen'));
+  weg.onclick = async () => {
+    dlg.close();
+    await verwijderMetBuur(p);
+  };
+  lijst.append(weg);
+  el.replaceChildren(sluit, kop, lijst);
+  dlg.showModal();
+}
+
+async function samenvoegen(a, b) {
+  const { blijft, weg } = plakPlaten(a, b);
+  staat.huidig = blijft.id;
+  geluid.goed();
+  await verwijderPlaten([weg]);
+  await bewaarPlaten([blijft]);
+}
+
+// Verwijderen en daarna op dezelfde plek blijven staan.
+async function verwijderMetBuur(p) {
+  if (!(await bevestig('Plaat verwijderen?'))) return;
+  if (staat.vak === p.vakId) staat.huidig = buurNa(staat.lijst?.length ? staat.lijst : platenInVak(staat.platen, p.vakId), p.id)?.id ?? null;
+  await verwijderPlaten([p]);
 }
 
 function naarPlaatInVak(id) {
@@ -746,8 +807,7 @@ async function openPlaat(plaat) {
   weg.setAttribute('aria-label', 'Verwijderen');
   weg.onclick = async () => {
     dlg.close();
-    if (!(await bevestig('Plaat verwijderen?'))) return;
-    await verwijderPlaten([plaat]);
+    await verwijderMetBuur(plaat);
   };
   knoppen.append(hoesKnop, links, rechtsKnop, weg);
   if (plaat.discogsUrl) {

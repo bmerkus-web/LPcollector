@@ -135,3 +135,34 @@ export function weergave(ruggen, fotoBreedte, kaartBreedte) {
 export function teSynchroniseren(platen) {
   return platen.filter((p) => p.status === 'herkend' && p.discogsId && !p.discogsInstanceId);
 }
+
+const RANG = { herkend: 0, twijfel: 1, onbekend: 2, bezig: 3 };
+
+// Twee platen die één plaat blijken (bijvoorbeeld boven- en onderkant van een
+// scheve rug): de best herkende blijft, met de rug over beide en de plek van de linker.
+export function plakPlaten(a, b) {
+  const [links, rechts] = a.positie <= b.positie ? [a, b] : [b, a];
+  const score = (p) => (RANG[p.status] ?? 3) * 2 + (p.titel || p.artiest ? 0 : 1);
+  const blijft = score(rechts) < score(links) ? rechts : links;
+  const weg = blijft === links ? rechts : links;
+  if (links.rugBox && rechts.rugBox && links.fotoId === rechts.fotoId) {
+    const box = { x_links: links.rugBox.x_links, x_rechts: rechts.rugBox.x_rechts };
+    if (links.rugBox.helling_links !== undefined) box.helling_links = links.rugBox.helling_links;
+    if (rechts.rugBox.helling_rechts !== undefined) box.helling_rechts = rechts.rugBox.helling_rechts;
+    blijft.rugBox = box;
+    blijft.fotoId = links.fotoId;
+  }
+  const teksten = [links.rugTekst, rechts.rugTekst].filter(Boolean);
+  blijft.rugTekst = [...new Set(teksten)].join(' ');
+  blijft.positie = links.positie;
+  if (weg.favoriet) blijft.favoriet = true;
+  if (!blijft.hoes && !blijft.hoesFotoId && weg.hoesFotoId) blijft.hoesFotoId = weg.hoesFotoId;
+  return { blijft, weg };
+}
+
+// Welke plaat vooraan komt als deze weggaat: de volgende, of anders de vorige.
+export function buurNa(lijst, id) {
+  const i = lijst.findIndex((p) => p.id === id);
+  if (i < 0) return null;
+  return lijst[i + 1] ?? lijst[i - 1] ?? null;
+}

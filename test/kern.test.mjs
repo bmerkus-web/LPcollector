@@ -537,3 +537,38 @@ test('Randen: ook de rug tegen de rand van de foto krijgt een strook', () => {
   assert.equal(x[x.length - 1], 299);
   assert.equal(x.length, 6);
 });
+
+// ---------- Samenvoegen en verwijderen ----------
+import { plakPlaten, buurNa } from '../js/scan.js';
+
+const plaat = (id, positie, status, extra = {}) => ({ id, vakId: '0-0', positie, status, fotoId: 'f', rugTekst: '', artiest: '', titel: '', ...extra });
+
+test('Samenvoegen: de best herkende blijft en krijgt de rug over beide', () => {
+  const boven = plaat('a', 4, 'onbekend', { rugBox: { x_links: 100, x_rechts: 112, helling_links: 0.2, helling_rechts: 0.21 }, rugTekst: 'CBS 6', favoriet: true });
+  const onder = plaat('b', 5, 'herkend', { rugBox: { x_links: 112, x_rechts: 130, helling_links: 0.22, helling_rechts: 0.23 }, rugTekst: '5555 Santana', artiest: 'Santana', titel: 'Abraxas' });
+  const { blijft, weg } = plakPlaten(boven, onder);
+  assert.equal(blijft.id, 'b');
+  assert.equal(weg.id, 'a');
+  assert.deepEqual(blijft.rugBox, { x_links: 100, x_rechts: 130, helling_links: 0.2, helling_rechts: 0.23 });
+  assert.equal(blijft.positie, 4);
+  assert.equal(blijft.rugTekst, 'CBS 6 5555 Santana');
+  assert.equal(blijft.favoriet, true);
+});
+
+test('Samenvoegen: bij gelijke status wint de plaat met een titel, anders de linker', () => {
+  assert.equal(plakPlaten(plaat('a', 1, 'onbekend'), plaat('b', 2, 'onbekend', { titel: 'X' })).blijft.id, 'b');
+  assert.equal(plakPlaten(plaat('b', 2, 'twijfel'), plaat('a', 1, 'twijfel')).blijft.id, 'a');
+});
+
+test('Samenvoegen: ruggen van verschillende foto\'s blijven los', () => {
+  const a = plaat('a', 1, 'herkend', { rugBox: { x_links: 10, x_rechts: 20 } });
+  const b = plaat('b', 2, 'onbekend', { fotoId: 'g', rugBox: { x_links: 0, x_rechts: 5 } });
+  assert.deepEqual(plakPlaten(a, b).blijft.rugBox, { x_links: 10, x_rechts: 20 });
+});
+
+test('Na verwijderen blijf je op dezelfde plek in het vak', () => {
+  const lijst = [plaat('a', 0, 'herkend'), plaat('b', 1, 'herkend'), plaat('c', 2, 'herkend')];
+  assert.equal(buurNa(lijst, 'b').id, 'c');
+  assert.equal(buurNa(lijst, 'c').id, 'b');
+  assert.equal(buurNa([lijst[0]], 'a'), null);
+});
