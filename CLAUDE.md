@@ -13,7 +13,8 @@
 ## Werkwijze
 - Werk op een ontwikkelbranch. Nooit force-pushen of geschiedenis herschrijven.
 - Vóór elke commit: `npm test`. Bij een bug eerst een test die het probleem laat zien, dan de fix.
-- Na het afronden: commit, `origin/main` erin mergen, pushen, pull request maken en mergen, en de live site controleren.
+- Na het afronden: commit, `origin/main` erin mergen, pushen, pull request maken en mergen, de artifact opnieuw bouwen (`node tools/build-artifact.mjs`, map `artifact/`) en bijwerken (artifact `acf436ee-449d-443e-95e9-047a4375cd0c`), en de live site controleren.
+- De artifactversie is dezelfde code met `LP_ARTIFACT` aan (`js/omgeving.js`): herkenning via de capaciteit `sample`, platen in `db`, geen Discogs, geen live camera.
 - Houd BACKLOG.md bij: nieuwe wensen met een LP-nummer, afgeronde punten onder "Gedaan (recent)".
 
 ## Codestijl

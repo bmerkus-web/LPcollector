@@ -7,6 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>LP Collector</title>
+  <meta name="claude:search" content="Telefoon-app om een platencollectie te catalogiseren: fotografeer de ruggen van LP's per vak in de platenkast en Claude leest artiest en titel. Onleesbare ruggen worden rood gemarkeerd, dan fotografeer je de hoes. Daarna zoek je op artiest, genre of jaar en licht de kast op waar de plaat staat. Donker, met een houten kastraster.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
@@ -40,6 +41,7 @@
         <button id="vakKnop" class="chip boven-links" aria-label="Vak kiezen"></button>
         <button id="flits" class="rond klein boven-rechts" hidden aria-label="Lamp"><svg><use href="#i-flits"/></svg></button>
         <div class="bediening">
+          <input type="file" id="cameraInvoer" accept="image/*" capture="environment" hidden>
           <label class="rond klein" aria-label="Foto kiezen">
             <input type="file" id="bestand" accept="image/*" hidden>
             <svg><use href="#i-beeld"/></svg>
@@ -64,15 +66,15 @@
 
     <!-- Instellingen -->
     <section id="instellingen" class="scherm">
-      <h2>Sleutels</h2>
-      <label class="veld">Claude API-sleutel
+      <h2 class="alleen-app">Sleutels</h2>
+      <label class="veld alleen-app">Claude API-sleutel
         <input type="password" id="claudeSleutel" autocomplete="off" placeholder="sk-ant-…">
       </label>
-      <label class="veld">Discogs-token
+      <label class="veld alleen-app">Discogs-token
         <span class="rij"><input type="password" id="discogsToken" autocomplete="off"><button id="discogsTest" class="knop">Test</button></span>
         <small id="discogsWie"></small>
       </label>
-      <label class="schakel"><input type="checkbox" id="autoDiscogs"> Herkende platen meteen naar Discogs</label>
+      <label class="schakel alleen-app"><input type="checkbox" id="autoDiscogs"> Herkende platen meteen naar Discogs</label>
 
       <h2>Kast</h2>
       <div class="rij">
@@ -82,7 +84,7 @@
 
       <h2>Collectie</h2>
       <div id="statistiek" class="statistiek"></div>
-      <div class="knoppen">
+      <div class="knoppen alleen-app">
         <button id="syncNu" class="knop">Naar Discogs</button>
         <button id="exporteer" class="knop">Exporteren</button>
         <label class="knop">Importeren<input type="file" id="importeer" accept="application/json" hidden></label>
@@ -98,6 +100,12 @@
 
   <dialog id="plaatDialoog" class="blad"><div class="inhoud"></div></dialog>
   <dialog id="vakDialoog" class="blad"><div class="inhoud"></div></dialog>
+  <dialog id="bevestigDialoog" class="blad">
+    <form method="dialog" class="inhoud">
+      <p></p>
+      <div class="knoppen"><button value="ja" class="knop hoofd">Ja</button><button value="nee" class="knop">Nee</button></div>
+    </form>
+  </dialog>
   <div id="melding" hidden></div>
 
   <script type="module" src="js/app.js"></script>

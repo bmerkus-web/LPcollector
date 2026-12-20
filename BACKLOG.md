@@ -6,7 +6,10 @@
 - **LP-3** Bestaande Discogs-collectie inlezen, zodat scans aan bestaande exemplaren worden gekoppeld.
 - **LP-4** Een plaat op een gekozen plek tussenvoegen (nu: achteraan, daarna verschuiven).
 - **LP-5** Oude foto's opruimen en opslaggebruik tonen.
+- **LP-8** Artifact: foto's van ruggen bewaren (assets), zodat de uitsnede van de rug ook na herladen werkt.
+- **LP-9** Artifact: collectie exporteren naar de gewone app (en naar Discogs) en andersom.
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-7** (zelf) Artifactversie om direct in Claude te testen: herkenning via Claude zelf (geen API-sleutel), collectie in de artifact-database, camera via de bestandskiezer. Geen Discogs (een artifact mag geen andere sites aanroepen).
 - **LP-0** Eerste versie: ruggen scannen per vak, twijfel/onleesbaar markeren, hoes fotograferen, Discogs-zoeken en -toevoegen, kast met zoeken en plekaanduiding.
