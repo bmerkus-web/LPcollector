@@ -1,5 +1,7 @@
 // De interface: scannen, kast met zoeken, instellingen.
 import * as db from './db.js';
+import { kiesOpslag, bewaarFoto, haalFoto } from './opslag.js';
+import { alsArtifact } from './omgeving.js';
 import { naarJpeg, rugUitsnede } from './beeld.js';
 import { leesRuggen, leesHoes } from './herkenning.js';
 import { Discogs } from './discogs.js';
@@ -41,9 +43,12 @@ const staat = {
   fotoUrls: new Map(),
 };
 
+// Als artifact staan de platen in de artifact-database; dat is pas na het laden bekend.
+const opslagBron = kiesOpslag();
+
 let discogsClient = null;
 function discogs() {
-  if (!opslag.discogs) return null;
+  if (alsArtifact() || !opslag.discogs) return null;
   if (!discogsClient || discogsClient.token !== opslag.discogs) discogsClient = new Discogs(opslag.discogs);
   return discogsClient;
 }
@@ -75,6 +80,17 @@ const geluid = {
   twijfel: () => { toon([520, 390]); navigator.vibrate?.([40, 60, 40]); },
 };
 
+// Eigen bevestigvenster: confirm() werkt niet in een artifact.
+function bevestig(tekst) {
+  const dlg = $('#bevestigDialoog');
+  $('p', dlg).textContent = tekst;
+  dlg.returnValue = '';
+  dlg.showModal();
+  return new Promise((ok) => {
+    dlg.onclose = () => ok(dlg.returnValue === 'ja');
+  });
+}
+
 function meld(tekst, goed = false) {
   const el = $('#melding');
   el.textContent = tekst;
@@ -91,14 +107,18 @@ async function bewaarPlaten(lijst) {
     staat.perId.set(p.id, p);
   }
   const schoon = lijst.map((p) => JSON.parse(JSON.stringify(p)));
-  await db.bewaarVeel('platen', schoon);
+  try {
+    await (await opslagBron).bewaarVeel(schoon);
+  } catch (e) {
+    meld(e.message ?? 'Opslaan mislukt');
+  }
   verversOverzicht();
 }
 
 async function verwijderPlaat(p) {
   staat.platen = staat.platen.filter((x) => x.id !== p.id);
   staat.perId.delete(p.id);
-  await db.verwijder('platen', p.id);
+  await (await opslagBron).verwijder(p.id).catch((e) => meld(e.message ?? 'Verwijderen mislukt'));
   if (p.discogsDoorApp && p.discogsInstanceId && discogs()) {
     discogs().verwijder(p.discogsId, p.discogsInstanceId).catch((e) => meld(e.message));
   }
@@ -108,7 +128,7 @@ async function verwijderPlaat(p) {
 async function fotoUrl(fotoId) {
   if (!fotoId) return null;
   if (!staat.fotoUrls.has(fotoId)) {
-    const foto = await db.haal('fotos', fotoId);
+    const foto = await haalFoto(fotoId);
     if (!foto) return null;
     staat.fotoUrls.set(fotoId, URL.createObjectURL(foto.blob));
   }
@@ -170,6 +190,11 @@ function verversOverzicht() {
 let stroom = null;
 async function startCamera() {
   if (stroom) return;
+  // Een artifact mag geen live camerabeeld; de sluiter opent dan de camera van de telefoon als bestandskiezer.
+  if (alsArtifact()) {
+    $('#geenCamera').hidden = false;
+    return;
+  }
   const video = $('#video');
   try {
     stroom = await navigator.mediaDevices.getUserMedia({
@@ -226,11 +251,11 @@ async function neemFoto(bron, breedte, hoogte) {
 async function verwerkRugFoto(jpeg) {
   const vak = opslag.vak;
   const foto = { id: db.nieuwId(), soort: 'ruggen', vakId: vak, blob: jpeg.blob, breedte: jpeg.breedte, hoogte: jpeg.hoogte, datum: Date.now(), ruggen: [] };
-  await db.bewaar('fotos', foto);
+  await bewaarFoto(foto);
   staat.fotoUrls.set(foto.id, URL.createObjectURL(jpeg.blob));
   const kaart = voegFotoKaartToe(foto);
   // De herkenning start meteen; het inpassen in het vak gaat op volgorde.
-  const lezing = leesRuggen(opslag.claude, jpeg.base64, jpeg.breedte, jpeg.hoogte);
+  const lezing = leesRuggen(opslag.claude, jpeg);
   lezing.catch(() => {});
   keten = keten.then(async () => {
     try {
@@ -250,7 +275,7 @@ async function verwerkRugFoto(jpeg) {
           tekenRuggen(foto);
         },
       });
-      await db.bewaar('fotos', foto);
+      await bewaarFoto(foto);
       await bewaarPlaten(nieuwe);
       kaart.classList.remove('bezig');
       tekenRuggen(foto);
@@ -303,13 +328,13 @@ async function verwerkHoes(jpeg) {
     plaat = { id: db.nieuwId(), vakId: vak, positie: volgendePositie(staat.platen, vak), artiest: '', titel: '', status: 'bezig', toegevoegd: Date.now() };
   }
   const foto = { id: db.nieuwId(), soort: 'hoes', vakId: plaat.vakId, blob: jpeg.blob, breedte: jpeg.breedte, hoogte: jpeg.hoogte, datum: Date.now() };
-  await db.bewaar('fotos', foto);
+  await bewaarFoto(foto);
   plaat.hoesFotoId = foto.id;
   plaat.status = 'bezig';
   await bewaarPlaten([plaat]);
   openPlaat(plaat);
   try {
-    const gelezen = await leesHoes(opslag.claude, jpeg.base64);
+    const gelezen = await leesHoes(opslag.claude, jpeg);
     const vorigeId = plaat.discogsId;
     const vorigeInstance = plaat.discogsInstanceId;
     await identificeer(plaat, { ...gelezen, tekst: `${gelezen.artiest} ${gelezen.titel}`, leesbaarheid: gelezen.zekerheid === 'laag' ? 'matig' : 'goed' }, discogs());
@@ -392,7 +417,7 @@ async function openPlaat(plaat) {
   el.append(waar);
 
   if (plaat.fotoId && plaat.rugBox) {
-    const foto = await db.haal('fotos', plaat.fotoId);
+    const foto = await haalFoto(plaat.fotoId);
     if (foto) {
       const { url, markeer } = await rugUitsnede(foto.blob, plaat.rugBox, foto.breedte, foto.hoogte, 300);
       const wrap = maak('div', 'uitsnede');
@@ -432,6 +457,33 @@ async function openPlaat(plaat) {
       grid.append(b);
     }
     el.append(grid);
+  }
+
+  // Zonder Discogs: zelf artiest, titel en jaar invullen.
+  if (!discogs() && plaat.status !== 'bezig') {
+    const vorm = maak('form', 'handzoek');
+    const velden = [['artiest', 'Artiest'], ['titel', 'Titel'], ['jaar', 'Jaar']].map(([naam, hint]) => {
+      const veld = maak('input');
+      veld.placeholder = hint;
+      veld.value = plaat[naam] ?? '';
+      if (naam === 'jaar') {
+        veld.inputMode = 'numeric';
+        veld.style.maxWidth = '5em';
+      }
+      vorm.append(veld);
+      return veld;
+    });
+    const knop = maak('button', 'knop hoofd', '✓');
+    vorm.append(knop);
+    vorm.onsubmit = async (e) => {
+      e.preventDefault();
+      const [artiest, titel, jaar] = velden.map((v) => v.value.trim());
+      Object.assign(plaat, { artiest, titel, jaar: Number(jaar) || null, status: artiest || titel ? 'herkend' : plaat.status });
+      geluid.goed();
+      await bewaarPlaten([plaat]);
+      openPlaat(plaat);
+    };
+    el.append(vorm);
   }
 
   // Zelf zoeken in Discogs
@@ -476,8 +528,8 @@ async function openPlaat(plaat) {
   const weg = maak('button', 'knop');
   weg.innerHTML = icoon('weg');
   weg.onclick = async () => {
-    if (!confirm('Plaat verwijderen?')) return;
     dlg.close();
+    if (!(await bevestig('Plaat verwijderen?'))) return;
     await verwijderPlaat(plaat);
   };
   knoppen.append(hoesKnop, links, rechtsKnop, weg);
@@ -641,35 +693,49 @@ function exporteer() {
 async function importeer(bestand) {
   const data = JSON.parse(await bestand.text());
   if (!Array.isArray(data.platen)) throw new Error('Geen geldig bestand');
-  if (!confirm(`${data.platen.length} platen importeren? Bestaande platen met hetzelfde id worden overschreven.`)) return;
+  if (!(await bevestig(`${data.platen.length} platen importeren? Bestaande platen met hetzelfde id worden overschreven.`))) return;
   if (data.kast) opslag.kast = data.kast;
   await bewaarPlaten(data.platen);
   renderInstellingen();
 }
 
 // ---------- Start ----------
-async function start() {
-  staat.platen = await db.alle('platen');
-  for (const p of staat.platen) {
-    // Een plaat die midden in het werk bleef hangen, krijgt een vraagteken.
-    if (p.status === 'bezig') p.status = p.discogsId ? 'twijfel' : 'onbekend';
-    staat.perId.set(p.id, p);
+async function laadPlaten() {
+  try {
+    const geladen = await (await opslagBron).alle();
+    for (const p of geladen) {
+      // Een plaat die midden in het werk bleef hangen, krijgt een vraagteken.
+      if (p.status === 'bezig') p.status = p.discogsId ? 'twijfel' : 'onbekend';
+      if (!staat.perId.has(p.id)) staat.platen.push(p);
+      staat.perId.set(p.id, p);
+    }
+  } catch (e) {
+    meld(e.message ?? 'Collectie laden mislukt');
   }
+  verversOverzicht();
+  synchroniseer();
+}
+
+async function start() {
+  document.body.classList.toggle('artifact', alsArtifact());
 
   document.querySelectorAll('#tabs button').forEach((b) => { b.onclick = () => toonScherm(b.dataset.scherm); });
   $('#vakKnop').onclick = openVakKiezer;
   $('#sluiter').onclick = () => {
     const v = $('#video');
     if (stroom) neemFoto(v, v.videoWidth, v.videoHeight).catch((e) => meld(e.message));
-    else $('#bestand').click();
+    else $('#cameraInvoer').click();
   };
-  $('#bestand').onchange = async (e) => {
+  $('#geenCamera').onclick = () => $('#cameraInvoer').click();
+  const uitBestand = async (e) => {
     const bestand = e.target.files[0];
     e.target.value = '';
     if (!bestand) return;
     const bmp = await createImageBitmap(bestand);
     neemFoto(bmp, bmp.width, bmp.height).catch((fout) => meld(fout.message));
   };
+  $('#bestand').onchange = uitBestand;
+  $('#cameraInvoer').onchange = uitBestand;
   $('#hoesKnop').onclick = () => zetHoesModus(staat.hoesVoor ? null : 'nieuw');
   $('#hoesStop').onclick = () => zetHoesModus(null);
   $('#flits').onclick = wisselFlits;
@@ -708,11 +774,11 @@ async function start() {
 
   renderVakKnop();
   verversSyncTeller();
-  if (!opslag.claude) toonScherm('instellingen');
+  if (!opslag.claude && !alsArtifact()) toonScherm('instellingen');
   else toonScherm('scan');
-  synchroniseer();
+  laadPlaten();
 
-  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  if (!alsArtifact() && 'serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
 }

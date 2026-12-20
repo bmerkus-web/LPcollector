@@ -1,5 +1,7 @@
 // Beeldherkenning van ruggen en hoezen via de Claude API, rechtstreeks vanuit de browser.
 // De SDK wordt pas geladen bij de eerste foto, zodat de app ook zonder netwerk opent.
+// Als artifact gaat de vraag via Claude zelf (capaciteit "sample"): geen API-sleutel nodig.
+import { alsArtifact, capaciteit } from './omgeving.js';
 
 export const MODEL = 'claude-opus-5-5';
 const SDK_URL = 'https://esm.sh/@anthropic-ai/sdk@1.23.0';
@@ -28,9 +30,11 @@ export const RUGGEN_SCHEMA = {
           titel: { type: 'string' },
           catalogusnummer: { type: 'string' },
           label: { type: 'string' },
+          jaar: { type: 'string' },
+          genre: { type: 'string' },
           leesbaarheid: { type: 'string', enum: LEESBAARHEID },
         },
-        required: ['x_links', 'x_rechts', 'tekst', 'artiest', 'titel', 'catalogusnummer', 'label', 'leesbaarheid'],
+        required: ['x_links', 'x_rechts', 'tekst', 'artiest', 'titel', 'catalogusnummer', 'label', 'jaar', 'genre', 'leesbaarheid'],
         additionalProperties: false,
       },
     },
@@ -47,11 +51,14 @@ export const HOES_SCHEMA = {
     label: { type: 'string' },
     catalogusnummer: { type: 'string' },
     jaar: { type: 'string' },
+    genre: { type: 'string' },
     zekerheid: { type: 'string', enum: ['hoog', 'middel', 'laag'] },
   },
-  required: ['artiest', 'titel', 'label', 'catalogusnummer', 'jaar', 'zekerheid'],
+  required: ['artiest', 'titel', 'label', 'catalogusnummer', 'jaar', 'genre', 'zekerheid'],
   additionalProperties: false,
 };
+
+const JAAR_GENRE = 'the original release year and the main Discogs genre (Rock, Pop, Jazz, Electronic, Classical, Funk / Soul, Hip Hop, Reggae, Blues, Folk, World, & Country, Latin, Stage & Screen, Non-Music) from your knowledge of this release; "" if unsure.';
 
 export function ruggenPrompt(breedte, hoogte) {
   return `This photo (${breedte} x ${hoogte} px) shows the spines of vinyl LP records standing side by side in a shelf.
@@ -61,12 +68,14 @@ For each spine:
 - tekst: all text you can read on the spine, verbatim.
 - artiest and titel: your best reading of the artist and the album title ("" if unknown).
 - catalogusnummer and label: if printed on the spine, else "".
+- jaar and genre: ${JAAR_GENRE}
 - leesbaarheid: "goed" when artist and title are clearly readable; "matig" when they are partly readable or you completed them from your knowledge of real releases; "onleesbaar" when the spine is worn, blank or too small to read.
 Skip a spine at the image edge unless more than half of it is visible. Never invent a title that is not supported by what is visible.`;
 }
 
 export const HOES_PROMPT = `This photo shows the front cover, back cover or label of a vinyl record.
 Identify the release: artist, album title, record label, catalogue number and year, as far as visible or certain.
+genre: ${JAAR_GENRE}
 Use "" for anything you cannot determine. zekerheid is how sure you are of artist and title.`;
 
 // Haalt de JSON uit het antwoord, of geeft een duidelijke fout.
@@ -76,6 +85,22 @@ export function leesAntwoord(antwoord) {
   const blok = (antwoord.content ?? []).find((b) => b.type === 'text');
   if (!blok) throw new Error('Leeg antwoord');
   return JSON.parse(blok.text);
+}
+
+// Als artifact: de vraag via Claude zelf, met het schema in de opdracht.
+async function vraagViaArtifact(beeld, tekst, schema) {
+  const sample = await capaciteit('sample');
+  if (!sample) throw new Error('Herkenning is hier niet beschikbaar');
+  const grenzen = await sample.limits?.();
+  if (grenzen && !grenzen.images) throw new Error('Foto\'s worden hier niet ondersteund');
+  const opdracht = `${tekst}\n\nAnswer with only a JSON object that matches this JSON schema, nothing else:\n${JSON.stringify(schema)}`;
+  try {
+    return await sample.json(opdracht, { images: [beeld.blob], modelTier: 'default', cache: false });
+  } catch (fout) {
+    if (fout?.code === 'not_granted') throw new Error('Geen toestemming voor herkenning');
+    if (fout?.code === 'rate_limited') throw new Error('Even te veel verzoeken, probeer zo opnieuw');
+    throw new Error(fout?.message ?? String(fout));
+  }
 }
 
 async function vraag(apiSleutel, inhoud, schema) {
@@ -107,14 +132,13 @@ function beeldBlok(base64) {
   return { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: base64 } };
 }
 
-// Leest de ruggen op een foto. Geeft ruggen van links naar rechts.
-export async function leesRuggen(apiSleutel, base64, breedte, hoogte) {
-  const json = await vraag(
-    apiSleutel,
-    [beeldBlok(base64), { type: 'text', text: ruggenPrompt(breedte, hoogte) }],
-    RUGGEN_SCHEMA,
-  );
-  return schoonRuggen(json.ruggen ?? [], breedte);
+// Leest de ruggen op een foto (beeld: blob, base64, breedte, hoogte). Geeft ruggen van links naar rechts.
+export async function leesRuggen(apiSleutel, beeld) {
+  const tekst = ruggenPrompt(beeld.breedte, beeld.hoogte);
+  const json = alsArtifact()
+    ? await vraagViaArtifact(beeld, tekst, RUGGEN_SCHEMA)
+    : await vraag(apiSleutel, [beeldBlok(beeld.base64), { type: 'text', text: tekst }], RUGGEN_SCHEMA);
+  return schoonRuggen(json?.ruggen ?? [], beeld.breedte);
 }
 
 // Coördinaten binnen de foto houden en de ruggen op volgorde zetten.
@@ -128,6 +152,7 @@ export function schoonRuggen(ruggen, breedte) {
     .sort((p, q) => p.x_links - q.x_links);
 }
 
-export async function leesHoes(apiSleutel, base64) {
-  return vraag(apiSleutel, [beeldBlok(base64), { type: 'text', text: HOES_PROMPT }], HOES_SCHEMA);
+export async function leesHoes(apiSleutel, beeld) {
+  if (alsArtifact()) return vraagViaArtifact(beeld, HOES_PROMPT, HOES_SCHEMA);
+  return vraag(apiSleutel, [beeldBlok(beeld.base64), { type: 'text', text: HOES_PROMPT }], HOES_SCHEMA);
 }

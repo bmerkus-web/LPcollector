@@ -15,6 +15,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 
 html, body {
   margin: 0;
@@ -54,6 +55,8 @@ main { height: calc(100% - 64px - var(--veilig-onder)); overflow: hidden; }
 #video { width: 100%; height: 100%; object-fit: cover; display: block; }
 #geenCamera { position: absolute; inset: 0; display: grid; place-items: center; color: var(--zacht); }
 #geenCamera[hidden] { display: none; }
+#geenCamera { cursor: pointer; }
+.artifact .alleen-app { display: none !important; }
 svg.groot { width: 72px; height: 72px; opacity: 0.4; }
 
 .bediening {
@@ -135,6 +138,7 @@ svg.groot { width: 72px; height: 72px; opacity: 0.4; }
 
 .kastgrid {
   display: grid; gap: 4px; margin: 0 14px; padding: 6px;
+  max-width: 720px;
   background: #3b2c22; border-radius: 6px;
   box-shadow: inset 0 0 0 3px #4a382b;
 }
@@ -155,7 +159,7 @@ svg.groot { width: 72px; height: 72px; opacity: 0.4; }
 .streep.doel { opacity: 1 !important; background: #fff !important; box-shadow: 0 0 10px #fff !important; animation: knipper 0.9s ease-in-out infinite; }
 @keyframes knipper { 50% { opacity: 0.35; } }
 
-.lijst { list-style: none; margin: 10px 0 20px; padding: 0; }
+.lijst { list-style: none; margin: 10px 0 20px; padding: 0; max-width: 760px; }
 .lijst li {
   display: flex; gap: 12px; align-items: center; padding: 8px 14px;
   border-bottom: 1px solid var(--rand); cursor: pointer;

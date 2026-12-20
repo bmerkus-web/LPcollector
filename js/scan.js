@@ -12,6 +12,18 @@ function kandidatenVan(gerangschikt) {
   }));
 }
 
+// Wat Claude zelf over de plaat zei, voor als Discogs er niet is of niets vindt.
+function eigenLezing(gelezen) {
+  return {
+    artiest: gelezen.artiest ?? '',
+    titel: gelezen.titel ?? '',
+    label: gelezen.label ?? '',
+    catno: gelezen.catalogusnummer ?? '',
+    jaar: Number(gelezen.jaar) || null,
+    genres: gelezen.genre ? [gelezen.genre] : [],
+  };
+}
+
 // Zoekt een gelezen rug of hoes op in Discogs en vult de plaat aan.
 // Zonder Discogs gaan we af op hoe goed de tekst leesbaar was.
 export async function identificeer(plaat, gelezen, discogs) {
@@ -21,7 +33,7 @@ export async function identificeer(plaat, gelezen, discogs) {
     return plaat;
   }
   if (!discogs) {
-    Object.assign(plaat, { artiest: gelezen.artiest, titel: gelezen.titel, label: gelezen.label, catno: gelezen.catalogusnummer });
+    Object.assign(plaat, eigenLezing(gelezen));
     plaat.status = gelezen.leesbaarheid === 'goed' ? 'herkend' : 'twijfel';
     return plaat;
   }
@@ -29,7 +41,7 @@ export async function identificeer(plaat, gelezen, discogs) {
   plaat.kandidaten = kandidatenVan(gerangschikt);
   const beste = gerangschikt[0];
   if (!beste) {
-    Object.assign(plaat, { artiest: gelezen.artiest, titel: gelezen.titel });
+    Object.assign(plaat, eigenLezing(gelezen));
     plaat.status = gelezen.leesbaarheid === 'goed' ? 'twijfel' : 'onbekend';
     return plaat;
   }
@@ -85,6 +97,8 @@ export async function verwerkRuggen({ foto, ruggen, vakId, platen, discogs, nieu
         titel: r.titel,
         catalogusnummer: r.catalogusnummer,
         label: r.label,
+        jaar: r.jaar,
+        genre: r.genre,
         leesbaarheid: r.leesbaarheid,
       }, discogs);
     } catch (fout) {

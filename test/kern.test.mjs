@@ -214,12 +214,35 @@ test('Ruggen lezen stuurt beeld, schema en model naar de API', async () => {
     }
   }
   zetSdkLader(async () => ({ default: NepAnthropic }));
-  const r = await leesRuggen('sleutel', 'QUJD', 800, 600);
+  const r = await leesRuggen('sleutel', { base64: 'QUJD', breedte: 800, hoogte: 600 });
   assert.equal(r.length, 1);
   assert.equal(verzoek.model, 'claude-opus-5-5');
   assert.equal(verzoek.output_config.format.schema, RUGGEN_SCHEMA);
   assert.equal(verzoek.messages[0].content[0].type, 'image');
-  await assert.rejects(leesRuggen('', 'QUJD', 800, 600));
+  await assert.rejects(leesRuggen('', { base64: 'QUJD', breedte: 800, hoogte: 600 }));
+});
+
+test('Als artifact gaat de herkenning via Claude zelf, met foto en schema in de opdracht', async () => {
+  let opdracht;
+  let opties;
+  const sample = {
+    limits: async () => ({ images: true }),
+    json: async (o, opt) => { opdracht = o; opties = opt; return { ruggen: [{ x_links: 5, x_rechts: 30, tekst: 'A', artiest: 'A', titel: 'B', catalogusnummer: '', label: '', jaar: '1970', genre: 'Rock', leesbaarheid: 'goed' }] }; },
+  };
+  globalThis.LP_ARTIFACT = true;
+  globalThis.claude = { use: async (naam) => (naam === 'sample' ? sample : null) };
+  try {
+    const blob = { soort: 'nep' };
+    const r = await leesRuggen('', { blob, base64: 'x', breedte: 100, hoogte: 50 });
+    assert.equal(r[0].genre, 'Rock');
+    assert.equal(opties.images[0], blob);
+    assert.match(opdracht, /JSON schema/);
+    globalThis.claude = { use: async () => null };
+    await assert.rejects(leesRuggen('', { blob, breedte: 100, hoogte: 50 }), /niet beschikbaar/);
+  } finally {
+    delete globalThis.LP_ARTIFACT;
+    delete globalThis.claude;
+  }
 });
 
 // ---------- Scan ----------
@@ -254,10 +277,12 @@ test('Verwerken: overlap overslaan, rest achteraan in het vak, status per rug', 
   assert.equal(foto.ruggen[2].plaatId, 'n1');
 });
 
-test('Identificeren zonder Discogs gaat af op de leesbaarheid', async () => {
-  const p = await identificeer({}, { artiest: 'A', titel: 'B', leesbaarheid: 'matig' }, null);
+test('Identificeren zonder Discogs gaat af op de leesbaarheid en neemt jaar en genre over', async () => {
+  const p = await identificeer({}, { artiest: 'A', titel: 'B', jaar: '1972', genre: 'Jazz', leesbaarheid: 'matig' }, null);
   assert.equal(p.status, 'twijfel');
   assert.equal(p.artiest, 'A');
+  assert.equal(p.jaar, 1972);
+  assert.deepEqual(p.genres, ['Jazz']);
 });
 
 test('Een kandidaat kiezen maakt de plaat herkend en klaar voor Discogs', () => {
@@ -265,6 +290,23 @@ test('Een kandidaat kiezen maakt de plaat herkend en klaar voor Discogs', () => 
   assert.equal(p.status, 'herkend');
   assert.equal(p.score, undefined);
   assert.deepEqual(teSynchroniseren([p, { status: 'herkend', discogsId: 4, discogsInstanceId: 8 }]), [p]);
+});
+
+// ---------- Opslag ----------
+test('Artifact-opslag schrijft elke plaat op het privépad van de gebruiker', async () => {
+  const { artifactOpslag } = await import('../js/opslag.js');
+  const geschreven = new Map();
+  const db = {
+    collection: (pad) => ({ get: async () => ({ docs: [...geschreven].filter(([k]) => k.startsWith(pad)).map(([, v]) => ({ data: () => Object.freeze(v) })) }) }),
+    doc: (pad) => ({ set: async (v) => geschreven.set(pad, v), delete: async () => geschreven.delete(pad) }),
+  };
+  const o = artifactOpslag(db, 'u1');
+  await o.bewaarVeel([{ id: 'a', titel: 'X' }, { id: 'b', titel: 'Y' }]);
+  assert.deepEqual([...geschreven.keys()], ['data/users/u1/platen/a', 'data/users/u1/platen/b']);
+  await o.verwijder('a');
+  const alle = await o.alle();
+  assert.deepEqual(alle, [{ id: 'b', titel: 'Y' }]);
+  alle[0].titel = 'Z';
 });
 
 // ---------- Codestijl ----------
