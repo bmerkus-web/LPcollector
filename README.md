@@ -16,6 +16,7 @@ Web-app voor de telefoon om een platencollectie te catalogiseren:
 
 ## Instellen
 - **Claude API-sleutel**: maak er een aan in de Claude Console (console.anthropic.com → API keys).
+- **Herkenning**: Zuinig (Haiku, < €0,01 per vak), Gebalanceerd (Sonnet, standaard) of Beste (Opus, leest versleten ruggen het best).
 - **Discogs-token**: discogs.com → Settings → Developers → *Generate new token*.
 - **Kast**: aantal rijen en kolommen (vakken). Vakken heten A1, B1, … (kolom = letter, rij = nummer, van boven).
 

@@ -289,6 +289,16 @@ button.pil { cursor: pointer; }
 .statistiek div { display: flex; align-items: center; gap: 7px; }
 .statistiek b { font-size: 22px; }
 #discogsWie { color: var(--herkend); }
+.keuzes { border: 0; padding: 0; margin: 14px 0 0; display: grid; gap: 8px; }
+.keuzes legend { font-size: 14px; font-weight: 600; color: var(--zacht); margin-bottom: 6px; }
+.keuzes label {
+  display: flex; gap: 12px; align-items: center; min-height: 52px; padding: 10px 12px; cursor: pointer;
+  border: 1px solid var(--rand); border-radius: 12px; background: var(--bg);
+}
+.keuzes label:has(input:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.keuzes input { width: 20px; height: 20px; accent-color: var(--accent); flex: none; }
+.keuzes span { display: flex; flex-direction: column; font-size: 14px; color: var(--zacht); }
+.keuzes b { color: var(--ink); font-size: 16px; }
 
 /* Bladen (dialogen) */
 dialog.blad {

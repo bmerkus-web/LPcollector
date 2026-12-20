@@ -7,7 +7,7 @@ import { normaliseer, gelijkenis, splitsDiscogsTitel, scoreKandidaat, statusVoor
 import { vakNaam, alleVakken, platenInVak, volgendePositie, plekInVak, verschuif } from '../js/kast.js';
 import { zoek, facetten, decennium } from '../js/zoeken.js';
 import { zoekParams, naarPlaat, Discogs } from '../js/discogs.js';
-import { leesAntwoord, schoonRuggen, leesRuggen, zetSdkLader, RUGGEN_SCHEMA } from '../js/herkenning.js';
+import { leesAntwoord, schoonRuggen, leesRuggen, zetSdkLader, RUGGEN_SCHEMA, verzoekVoor, NIVEAUS } from '../js/herkenning.js';
 import { verwerkRuggen, identificeer, kies, teSynchroniseren } from '../js/scan.js';
 
 // ---------- Beeld ----------
@@ -220,6 +220,26 @@ test('Ruggen lezen stuurt beeld, schema en model naar de API', async () => {
   assert.equal(verzoek.output_config.format.schema, RUGGEN_SCHEMA);
   assert.equal(verzoek.messages[0].content[0].type, 'image');
   await assert.rejects(leesRuggen('', { base64: 'QUJD', breedte: 800, hoogte: 600 }));
+  await leesRuggen('sleutel', { base64: 'QUJD', breedte: 800, hoogte: 600 }, 'zuinig');
+  assert.equal(verzoek.model, 'claude-haiku-5-5');
+});
+
+test('Herkenningsniveau kiest model; alleen waar het kan een terugval bij weigering', () => {
+  assert.deepEqual(Object.keys(NIVEAUS), ['zuinig', 'gebalanceerd', 'beste']);
+  const inhoud = [{ type: 'text', text: 'x' }];
+  const zuinig = verzoekVoor('zuinig', inhoud, RUGGEN_SCHEMA);
+  assert.equal(zuinig.model, 'claude-haiku-5-5');
+  assert.equal(zuinig.fallbacks, undefined);
+  assert.equal(zuinig.betas, undefined);
+  const midden = verzoekVoor('gebalanceerd', inhoud, RUGGEN_SCHEMA);
+  assert.equal(midden.model, 'claude-sonnet-5-5');
+  assert.equal(midden.fallbacks, 'default');
+  const beste = verzoekVoor('beste', inhoud, RUGGEN_SCHEMA);
+  assert.equal(beste.model, 'claude-opus-5-5');
+  assert.equal(beste.output_config.effort, 'medium');
+  assert.equal(beste.output_config.format.schema, RUGGEN_SCHEMA);
+  // Onbekende keuze: beste.
+  assert.equal(verzoekVoor('raar', inhoud, RUGGEN_SCHEMA).model, 'claude-opus-5-5');
 });
 
 test('Als artifact gaat de herkenning via Claude zelf, met foto en schema in de opdracht', async () => {
