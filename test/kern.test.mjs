@@ -1,0 +1,285 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+import { verwerkteMaat, rondEven } from '../js/beeld.js';
+import { normaliseer, gelijkenis, splitsDiscogsTitel, scoreKandidaat, statusVoor, rangschik, overlap } from '../js/match.js';
+import { vakNaam, alleVakken, platenInVak, volgendePositie, plekInVak, verschuif } from '../js/kast.js';
+import { zoek, facetten, decennium } from '../js/zoeken.js';
+import { zoekParams, naarPlaat, Discogs } from '../js/discogs.js';
+import { leesAntwoord, schoonRuggen, leesRuggen, zetSdkLader, RUGGEN_SCHEMA } from '../js/herkenning.js';
+import { verwerkRuggen, identificeer, kies, teSynchroniseren } from '../js/scan.js';
+
+// ---------- Beeld ----------
+test('Afronden zoals de API: helften naar het even getal', () => {
+  assert.equal(rondEven(2.5), 2);
+  assert.equal(rondEven(3.5), 4);
+  assert.equal(rondEven(3.4), 3);
+});
+
+test('Verwerkte maat volgt de voorbeelden uit de documentatie (standaardniveau)', () => {
+  assert.deepEqual(verwerkteMaat(1920, 1080, 1568, 1568), [1456, 819]);
+  assert.deepEqual(verwerkteMaat(1075, 1520, 1568, 1568), [924, 1307]);
+});
+
+test('Verwerkte maat: een kleine foto blijft gelijk, een grote past binnen de grenzen', () => {
+  assert.deepEqual(verwerkteMaat(1000, 800), [1000, 800]);
+  const [w, h] = verwerkteMaat(4032, 3024);
+  assert.ok(Math.ceil(w / 28) * Math.ceil(h / 28) <= 4784);
+  assert.ok(w <= 2576 && h <= 2576);
+  assert.ok(Math.abs(w / h - 4032 / 3024) < 0.01);
+});
+
+// ---------- Matching ----------
+test('Normaliseren: accenten, lidwoord, nummer achter artiest en leestekens weg', () => {
+  assert.equal(normaliseer('The Beatles'), 'beatles');
+  assert.equal(normaliseer('Björk (2)'), 'bjork');
+  assert.equal(normaliseer('Simon & Garfunkel'), 'simon and garfunkel');
+});
+
+test('Gelijkenis: gelijk is 1, iets anders is laag, een leesfout scoort nog hoog', () => {
+  assert.equal(gelijkenis('Abbey Road', 'abbey road'), 1);
+  assert.ok(gelijkenis('Abbey Road', 'Thriller') < 0.2);
+  assert.ok(gelijkenis('Rumours', 'Rumoura') > 0.6);
+});
+
+test('Discogs-titel splitsen in artiest en titel', () => {
+  assert.deepEqual(splitsDiscogsTitel('Fleetwood Mac - Rumours'), { artiest: 'Fleetwood Mac', titel: 'Rumours' });
+  assert.deepEqual(splitsDiscogsTitel('Nirvana (2) - Local Anaesthetic'), { artiest: 'Nirvana', titel: 'Local Anaesthetic' });
+});
+
+test('Score: goede lezing is herkend, half gelezen is twijfel, catalogusnummer helpt', () => {
+  const k = { title: 'Fleetwood Mac - Rumours', catno: 'WB 56 344' };
+  assert.equal(statusVoor(scoreKandidaat({ artiest: 'Fleetwood Mac', titel: 'Rumours' }, k)), 'herkend');
+  assert.equal(statusVoor(scoreKandidaat({ artiest: '', titel: 'Rumours' }, k)), 'twijfel');
+  assert.equal(statusVoor(scoreKandidaat({ artiest: 'Fleetwod Mac', titel: '', catalogusnummer: 'WB56344' }, k)), 'herkend');
+  assert.equal(statusVoor(scoreKandidaat({ artiest: 'ABBA', titel: 'Arrival' }, k)), 'onbekend');
+});
+
+test('Rangschikken zet de best passende kandidaat vooraan', () => {
+  const r = rangschik({ artiest: 'Pink Floyd', titel: 'Animals' }, [
+    { title: 'Pink Floyd - Meddle' },
+    { title: 'Pink Floyd - Animals' },
+  ]);
+  assert.equal(r[0].kandidaat.title, 'Pink Floyd - Animals');
+});
+
+test('Overlap: ruggen die al achteraan in het vak staan worden overgeslagen', () => {
+  const vak = [
+    { rugTekst: 'DAVID BOWIE LOW' },
+    { rugTekst: 'KRAFTWERK AUTOBAHN' },
+    { rugTekst: 'TALKING HEADS REMAIN IN LIGHT' },
+  ];
+  const nieuw = [
+    { rugTekst: 'KRAFTWERK AUTOBAHN' },
+    { rugTekst: 'TALKING HEADS REMAIN IN LIGHT' },
+    { rugTekst: 'BRIAN ENO ANOTHER GREEN WORLD' },
+  ];
+  assert.equal(overlap(vak, nieuw), 2);
+  assert.equal(overlap(vak, [{ rugTekst: 'BRIAN ENO ANOTHER GREEN WORLD' }]), 0);
+  assert.equal(overlap([], nieuw), 0);
+});
+
+test('Overlap: een onleesbare rug tussen herkende ruggen telt mee als dezelfde plek', () => {
+  const vak = [
+    { rugTekst: 'KRAFTWERK AUTOBAHN', artiest: '', titel: '' },
+    { rugTekst: '', artiest: '', titel: '' },
+    { rugTekst: 'FLEETWOOD MAC RUMOURS', artiest: '', titel: '' },
+  ];
+  const nieuw = [
+    { rugTekst: 'KRAFTWERK AUTOBAHN', artiest: 'Kraftwerk', titel: 'Autobahn' },
+    { rugTekst: '', artiest: '', titel: '' },
+    { rugTekst: 'FLEETWOOD MAC RUMOURS', artiest: 'Fleetwood Mac', titel: 'Rumours' },
+  ];
+  assert.equal(overlap(vak, nieuw), 3);
+  // Alleen onleesbare ruggen zijn geen bewijs van overlap.
+  assert.equal(overlap([{ rugTekst: '' }], [{ rugTekst: '' }, { rugTekst: 'X Y' }]), 0);
+});
+
+// ---------- Kast ----------
+test('Vaknamen: kolom is een letter, rij een nummer', () => {
+  assert.equal(vakNaam('0-0'), 'A1');
+  assert.equal(vakNaam('2-1'), 'B3');
+  assert.equal(alleVakken({ rijen: 2, kolommen: 3 }).length, 6);
+});
+
+test('Plek in vak: volgorde, volgende positie en verschuiven', () => {
+  const platen = [
+    { id: 'a', vakId: '0-0', positie: 2 },
+    { id: 'b', vakId: '0-0', positie: 0 },
+    { id: 'c', vakId: '0-0', positie: 1 },
+    { id: 'd', vakId: '0-1', positie: 0 },
+  ];
+  assert.deepEqual(platenInVak(platen, '0-0').map((p) => p.id), ['b', 'c', 'a']);
+  assert.equal(volgendePositie(platen, '0-0'), 3);
+  assert.equal(volgendePositie(platen, '1-1'), 0);
+  assert.deepEqual(plekInVak(platen[2], platen), { index: 1, totaal: 3, fractie: 0.5 });
+  verschuif(platen, platen[2], -1);
+  assert.deepEqual(platenInVak(platen, '0-0').map((p) => p.id), ['c', 'b', 'a']);
+  assert.deepEqual(verschuif(platen, platen[2], -1), []);
+});
+
+// ---------- Zoeken ----------
+const collectie = [
+  { id: '1', artiest: 'Miles Davis', titel: 'Kind of Blue', jaar: 1959, genres: ['Jazz'], label: 'Columbia' },
+  { id: '2', artiest: 'Herman Brood', titel: 'Shpritsz', jaar: 1978, genres: ['Rock'] },
+  { id: '3', artiest: 'John Coltrane', titel: 'Blue Train', jaar: 1957, genres: ['Jazz'], stijlen: ['Hard Bop'] },
+];
+
+test('Zoeken op tekst (alle woorden), genre en decennium', () => {
+  assert.deepEqual(zoek(collectie, { tekst: 'blue' }).map((p) => p.id), ['1', '3']);
+  assert.deepEqual(zoek(collectie, { tekst: 'blue miles' }).map((p) => p.id), ['1']);
+  assert.deepEqual(zoek(collectie, { genre: 'Rock' }).map((p) => p.id), ['2']);
+  assert.deepEqual(zoek(collectie, { genre: 'Hard Bop' }).map((p) => p.id), ['3']);
+  assert.deepEqual(zoek(collectie, { decennium: 1950 }).map((p) => p.id), ['1', '3']);
+  assert.deepEqual(zoek(collectie, { tekst: 'columbia' }).map((p) => p.id), ['1']);
+  assert.equal(zoek(collectie).length, 3);
+  assert.equal(decennium(1978), 1970);
+});
+
+test('Facetten: genres op aantal, decennia op volgorde', () => {
+  assert.deepEqual(facetten(collectie), { genres: ['Jazz', 'Rock'], decennia: [1950, 1970] });
+});
+
+// ---------- Discogs ----------
+test('Zoekopdrachten: eerst catalogusnummer, dan artiest en titel, dan vrij', () => {
+  const p = zoekParams({ artiest: 'Kraftwerk', titel: 'Autobahn', catalogusnummer: '6305 231' });
+  assert.equal(p.length, 3);
+  assert.equal(p[0].catno, '6305 231');
+  assert.equal(p[1].release_title, 'Autobahn');
+  assert.equal(p[2].q, 'Kraftwerk Autobahn');
+  assert.deepEqual(zoekParams({ tekst: 'VERSLETEN' }).map((x) => x.q), ['VERSLETEN']);
+});
+
+test('Zoekresultaat omzetten naar een plaat', () => {
+  const p = naarPlaat({ id: 7, title: 'Kraftwerk - Autobahn', year: '1974', label: ['Philips'], genre: ['Electronic'], uri: '/release/7', thumb: 't.jpg' });
+  assert.equal(p.artiest, 'Kraftwerk');
+  assert.equal(p.jaar, 1974);
+  assert.equal(p.label, 'Philips');
+  assert.equal(p.discogsUrl, 'https://www.discogs.com/release/7');
+});
+
+function nepFetch(routes) {
+  const log = [];
+  const haal = async (url, opties = {}) => {
+    log.push({ url, methode: opties.method ?? 'GET', auth: opties.headers?.Authorization });
+    for (const [patroon, antwoord] of routes) {
+      if (url.includes(patroon)) return { ok: true, status: 200, json: async () => antwoord };
+    }
+    return { ok: false, status: 404, json: async () => ({}) };
+  };
+  return { haal, log };
+}
+
+test('Discogs: zoeken stuurt de token mee en stopt bij de eerste treffers', async () => {
+  const { haal, log } = nepFetch([['release_title=Autobahn', { results: [{ id: 1, title: 'Kraftwerk - Autobahn' }] }]]);
+  const d = new Discogs('geheim', haal);
+  const r = await d.zoek({ artiest: 'Kraftwerk', titel: 'Autobahn' });
+  assert.equal(r.length, 1);
+  assert.equal(log.length, 1);
+  assert.equal(log[0].auth, 'Discogs token=geheim');
+});
+
+test('Discogs: toevoegen slaat over wat al in de collectie staat', async () => {
+  const { haal, log } = nepFetch([
+    ['/oauth/identity', { username: 'tester' }],
+    ['/collection/releases/5', { releases: [{ instance_id: 99 }] }],
+    ['/collection/releases/6', { releases: [] }],
+    ['/folders/1/releases/6', { instance_id: 100 }],
+  ]);
+  const d = new Discogs('t', haal);
+  d.laatste = -Infinity;
+  assert.deepEqual(await d.voegToe(5), { instanceId: 99, nieuw: false });
+  assert.deepEqual(await d.voegToe(6), { instanceId: 100, nieuw: true });
+  assert.equal(log.filter((l) => l.methode === 'POST').length, 1);
+});
+
+// ---------- Herkenning ----------
+test('Antwoord lezen: JSON uit het tekstblok, weigering wordt een fout', () => {
+  assert.deepEqual(leesAntwoord({ stop_reason: 'end_turn', content: [{ type: 'thinking' }, { type: 'text', text: '{"a":1}' }] }), { a: 1 });
+  assert.throws(() => leesAntwoord({ stop_reason: 'refusal', content: [] }));
+});
+
+test('Ruggen opschonen: binnen de foto en van links naar rechts', () => {
+  const r = schoonRuggen([{ x_links: 300, x_rechts: 250 }, { x_links: -5, x_rechts: 40 }, { x_links: 990, x_rechts: 1200 }], 1000);
+  assert.deepEqual(r.map((x) => [x.x_links, x.x_rechts]), [[0, 40], [250, 300], [990, 1000]]);
+});
+
+test('Ruggen lezen stuurt beeld, schema en model naar de API', async () => {
+  let verzoek;
+  class NepAnthropic {
+    constructor(opties) {
+      assert.equal(opties.dangerouslyAllowBrowser, true);
+      this.beta = { messages: { create: async (v) => { verzoek = v; return { stop_reason: 'end_turn', content: [{ type: 'text', text: '{"ruggen":[{"x_links":10,"x_rechts":40,"tekst":"X","artiest":"A","titel":"T","catalogusnummer":"","label":"","leesbaarheid":"goed"}]}' }] }; } } };
+    }
+  }
+  zetSdkLader(async () => ({ default: NepAnthropic }));
+  const r = await leesRuggen('sleutel', 'QUJD', 800, 600);
+  assert.equal(r.length, 1);
+  assert.equal(verzoek.model, 'claude-opus-5-5');
+  assert.equal(verzoek.output_config.format.schema, RUGGEN_SCHEMA);
+  assert.equal(verzoek.messages[0].content[0].type, 'image');
+  await assert.rejects(leesRuggen('', 'QUJD', 800, 600));
+});
+
+// ---------- Scan ----------
+function nepDiscogs(resultaten) {
+  return { zoek: async (g) => resultaten[g.titel] ?? [] };
+}
+
+test('Verwerken: overlap overslaan, rest achteraan in het vak, status per rug', async () => {
+  let teller = 0;
+  const platen = [{ id: 'oud', vakId: '1-2', positie: 4, rugTekst: 'BOWIE LOW', discogsId: 1 }];
+  const ruggen = [
+    { x_links: 0, x_rechts: 20, tekst: 'BOWIE LOW', artiest: 'David Bowie', titel: 'Low', catalogusnummer: '', label: '', leesbaarheid: 'goed' },
+    { x_links: 20, x_rechts: 40, tekst: 'ENO ANOTHER GREEN WORLD', artiest: 'Brian Eno', titel: 'Another Green World', catalogusnummer: '', label: '', leesbaarheid: 'goed' },
+    { x_links: 40, x_rechts: 60, tekst: '', artiest: '', titel: '', catalogusnummer: '', label: '', leesbaarheid: 'onleesbaar' },
+  ];
+  const foto = { id: 'f1' };
+  const { nieuwe, overgeslagen } = await verwerkRuggen({
+    foto,
+    ruggen,
+    vakId: '1-2',
+    platen,
+    discogs: nepDiscogs({ 'Another Green World': [{ id: 9, title: 'Eno* - Another Green World' }, { id: 10, title: 'Brian Eno - Another Green World' }] }),
+    nieuwId: () => `n${teller++}`,
+  });
+  assert.equal(overgeslagen, 1);
+  assert.equal(nieuwe.length, 2);
+  assert.deepEqual(nieuwe.map((p) => p.positie), [5, 6]);
+  assert.equal(nieuwe[0].discogsId, 10);
+  assert.equal(nieuwe[0].status, 'herkend');
+  assert.equal(nieuwe[1].status, 'onbekend');
+  assert.equal(foto.ruggen[0].plaatId, 'oud');
+  assert.equal(foto.ruggen[2].plaatId, 'n1');
+});
+
+test('Identificeren zonder Discogs gaat af op de leesbaarheid', async () => {
+  const p = await identificeer({}, { artiest: 'A', titel: 'B', leesbaarheid: 'matig' }, null);
+  assert.equal(p.status, 'twijfel');
+  assert.equal(p.artiest, 'A');
+});
+
+test('Een kandidaat kiezen maakt de plaat herkend en klaar voor Discogs', () => {
+  const p = kies({ id: 'x', status: 'twijfel', discogsInstanceId: 5 }, { discogsId: 3, artiest: 'A', titel: 'B', score: 0.5 });
+  assert.equal(p.status, 'herkend');
+  assert.equal(p.score, undefined);
+  assert.deepEqual(teSynchroniseren([p, { status: 'herkend', discogsId: 4, discogsInstanceId: 8 }]), [p]);
+});
+
+// ---------- Codestijl ----------
+test('Geen code achter een //-commentaar', () => {
+  const files = fs.readdirSync('js').filter((f) => f.endsWith('.js')).map((f) => 'js/' + f);
+  const fout = [];
+  for (const f of files) {
+    fs.readFileSync(f, 'utf8').split('\n').forEach((regel, i) => {
+      const m = /(^|[^:'"`\\/])\/\/(.*)$/.exec(regel);
+      if (!m) return;
+      const c = m[2];
+      if (/[\w$]+\.[\w$.]+\s*(=|\+=|-=)\s*[^=\s][^;]*;/.test(c) || /[;{}]\s*$/.test(c) || /\b(const|let|return|if)\b.*[=(]/.test(c)) {
+        fout.push(`${f}:${i + 1}: ${regel.trim().slice(0, 100)}`);
+      }
+    });
+  }
+  assert.deepEqual(fout, []);
+});
