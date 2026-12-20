@@ -7,14 +7,18 @@ Web-app voor de telefoon om een platencollectie te catalogiseren:
 1. **Scannen** – kies het vak en een foto van de ruggen (camera of fotorol). De app zoekt zelf de randen tussen de
    ruggen (ook als de platen scheef staan), zet elke rug recht en laat Claude per rug lezen. Zo wordt elke plaat
    op de foto een hoes, op de juiste plek. Overlappende foto's van hetzelfde vak geven geen dubbele platen.
+   Staat er al iets in het vak, kies dan *Hele vak opnieuw* (verhuisde platen gaan mee, wat weg is wordt
+   "niet gezien") of *Foto erbij* (het volgende stuk van het vak).
 2. **Vak** – bovenaan de foto als brede strook, met de huidige rug oplichtend; sleep over de ruggen om te bladeren.
    Daaronder de platenbak: sleep omlaag (of opzij) en de voorste hoes slaat om. Groen = herkend, geel = twijfel,
    grijs = onleesbaar. "Niet herkend" toont alleen die; fotografeer de hoes of vul zelf in.
 3. **Platenkast** – per vak de foto met een statusstreepje per rug, en de hele kast in één oogopslag.
 4. **Collectie** – alle hoezen, met zoeken, filters (herkend, decennium, genre), sorteren en raster of lijst.
    Bij zoeken licht de kast op waar de platen staan; een hoes opent het vak bij die plaat.
-5. **Favorieten** – tik op het hartje.
-6. **Discogs** – herkende platen gaan automatisch naar je Discogs-collectie (map "Uncategorized").
+5. **Draaien en verplaatsen** – *Draaien* haalt een plaat "uit de kast"; *Terugzetten* zet hem op zijn plek
+   of ergens anders. Via ⋯ kun je een plaat ook verplaatsen, samenvoegen met een buur of verwijderen.
+6. **Favorieten** – tik op het hartje. Hier staan ook de platen die uit de kast zijn en de meest gedraaide.
+7. **Discogs** – herkende platen gaan automatisch naar je Discogs-collectie (map "Uncategorized").
 
 ## Instellen
 - **Claude API-sleutel**: maak er een aan in de Claude Console (console.anthropic.com → API keys).

@@ -5,7 +5,7 @@ import { platenInVak } from './kast.js';
 export function telling(platen, vakId = null) {
   const t = { herkend: 0, twijfel: 0, onbekend: 0, bezig: 0, totaal: 0 };
   for (const p of platen) {
-    if (vakId !== null && p.vakId !== vakId) continue;
+    if (vakId !== null && (p.vakId !== vakId || p.nietGezien)) continue;
     t.totaal++;
     t[p.status in t ? p.status : 'onbekend']++;
   }
@@ -111,4 +111,26 @@ export function sorteer(platen, wijze = 'nieuw') {
     default:
       return lijst.sort((a, b) => (b.toegevoegd ?? 0) - (a.toegevoegd ?? 0) || plek(a, b));
   }
+}
+
+// Een plaat pakken om te draaien: hij is uit de kast en telt als gedraaid.
+export function draai(plaat, nu = Date.now()) {
+  plaat.eruit = nu;
+  plaat.gedraaid = (plaat.gedraaid ?? 0) + 1;
+  plaat.laatstGedraaid = nu;
+  return plaat;
+}
+
+// Terug op de plek waar hij stond.
+export function terugOpPlek(plaat) {
+  plaat.eruit = null;
+  return plaat;
+}
+
+// Meest gedraaid eerst; bij gelijk aantal de laatst gedraaide.
+export function meestGedraaid(platen, max = 20) {
+  return platen
+    .filter((p) => p.gedraaid > 0)
+    .sort((a, b) => b.gedraaid - a.gedraaid || (b.laatstGedraaid ?? 0) - (a.laatstGedraaid ?? 0))
+    .slice(0, max);
 }

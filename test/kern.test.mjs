@@ -572,3 +572,136 @@ test('Na verwijderen blijf je op dezelfde plek in het vak', () => {
   assert.equal(buurNa(lijst, 'c').id, 'b');
   assert.equal(buurNa([lijst[0]], 'a'), null);
 });
+
+// ---------- Opnieuw scannen en verhuizen ----------
+import { vergelijkVak, lijktOp, zoekVerhuisd } from '../js/verhuis.js';
+
+const bekend = (id, artiest, titel, extra = {}) => ({ id, vakId: '0-0', positie: 0, status: artiest ? 'herkend' : 'onbekend', artiest, titel, rugTekst: [artiest, titel].join(' ').trim(), ...extra });
+const gelezen = (artiest, titel, extra = {}) => ({ artiest, titel, tekst: [artiest, titel].join(' ').trim(), catalogusnummer: '', leesbaarheid: artiest || titel ? 'goed' : 'onleesbaar', ...extra });
+
+test('Lijkt op: zelfde plaat ook met iets andere schrijfwijze of alleen het catalogusnummer', () => {
+  assert.ok(lijktOp(bekend('a', 'Frank Zappa', "Chunga's Revenge"), gelezen('Zappa', 'Chungas Revenge')) >= 0.8);
+  assert.ok(lijktOp(bekend('a', 'Caravan', 'In The Land Of Grey And Pink', { catno: 'SDL 1' }), gelezen('', '', { catalogusnummer: 'SDL-1' })) >= 0.8);
+  assert.ok(lijktOp(bekend('a', 'Caravan', 'Waterloo Lily'), gelezen('Caravan', 'For Girls Who Grow Plump In The Night')) < 0.8);
+});
+
+test('Opnieuw scannen: zelfde platen herkend, ook verschoven; nieuwe en weggehaalde gevonden', () => {
+  const oud = [bekend('a', 'Caravan', 'Waterloo Lily'), bekend('b', 'Soft Machine', 'Bundles'), bekend('c', 'Weather Report', '8:30'), bekend('d', 'Hubert Laws', 'Morning Star')];
+  const lezingen = [gelezen('Soft Machine', 'Bundles'), gelezen('Caravan', 'Waterloo Lily'), gelezen('Herman Brood', 'Shpritsz'), gelezen('Hubert Laws', 'Morning Star')];
+  const { uitkomst, nietGezien } = vergelijkVak(oud, lezingen);
+  assert.deepEqual(uitkomst.map((u) => [u.soort, u.plaat?.id ?? null]), [['zelfde', 'b'], ['zelfde', 'a'], ['nieuw', null], ['zelfde', 'd']]);
+  assert.deepEqual(nietGezien.map((p) => p.id), ['c']);
+});
+
+test('Opnieuw scannen: een onleesbare plaat blijft dezelfde plaat (ook als hij nu leesbaar is)', () => {
+  const oud = [bekend('a', 'Caravan', 'Waterloo Lily'), bekend('x', '', ''), bekend('y', '', ''), bekend('b', 'Soft Machine', 'Bundles')];
+  const lezingen = [gelezen('Caravan', 'Waterloo Lily'), gelezen('', ''), gelezen('Gong', 'Angels Egg'), gelezen('Soft Machine', 'Bundles')];
+  const { uitkomst, nietGezien } = vergelijkVak(oud, lezingen);
+  assert.deepEqual(uitkomst.map((u) => u.plaat?.id ?? null), ['a', 'x', 'y', 'b']);
+  assert.equal(nietGezien.length, 0);
+});
+
+test('Opnieuw scannen: twee leesbare, verschillende platen worden niet aan elkaar gekoppeld', () => {
+  const oud = [bekend('a', 'Caravan', 'Waterloo Lily'), bekend('x', 'Gong', 'Angels Egg'), bekend('b', 'Soft Machine', 'Bundles')];
+  const lezingen = [gelezen('Caravan', 'Waterloo Lily'), gelezen('Can', 'Tago Mago'), gelezen('Soft Machine', 'Bundles')];
+  const { uitkomst, nietGezien } = vergelijkVak(oud, lezingen);
+  assert.equal(uitkomst[1].soort, 'nieuw');
+  assert.deepEqual(nietGezien.map((p) => p.id), ['x']);
+});
+
+test('Opnieuw scannen: een plaat uit een ander vak is verhuisd, niet nieuw; uit de kast gaat voor', () => {
+  const elders = [bekend('z1', 'Can', 'Tago Mago', { vakId: '1-1' }), bekend('z2', 'Can', 'Tago Mago', { vakId: '2-2', eruit: 123 })];
+  const { uitkomst } = vergelijkVak([], [gelezen('Can', 'Tago Mago'), gelezen('', '')], elders);
+  assert.deepEqual(uitkomst.map((u) => [u.soort, u.plaat?.id ?? null]), [['verhuisd', 'z2'], ['nieuw', null]]);
+});
+
+test('Extra foto: ruggen uit een ander vak gevonden', () => {
+  const m = zoekVerhuisd([gelezen('Can', 'Tago Mago'), gelezen('Gong', 'You')], [bekend('z', 'Can', 'Tago Mago', { vakId: '1-1' })]);
+  assert.deepEqual([...m.entries()].map(([i, p]) => [i, p.id]), [[0, 'z']]);
+});
+
+// ---------- Verplaatsen, uit de kast, gedraaid ----------
+import { plaatsIn } from '../js/kast.js';
+import { draai, terugOpPlek, meestGedraaid, telling } from '../js/kaft.js';
+
+test('Plaatsen: voor of na een plaat in een ander vak, oude plek op de foto vergeten', () => {
+  const platen = [
+    { id: 'a', vakId: '0-0', positie: 0 }, { id: 'b', vakId: '0-0', positie: 1 },
+    { id: 'm', vakId: '1-1', positie: 5, fotoId: 'f', rugBox: { x_links: 1, x_rechts: 2 }, eruit: 9, nietGezien: true },
+  ];
+  const m = platen[2];
+  plaatsIn(platen, m, '0-0', 'b', 'voor');
+  assert.deepEqual(platenInVak(platen, '0-0').map((p) => p.id), ['a', 'm', 'b']);
+  assert.equal(m.rugBox, undefined);
+  assert.equal(m.eruit, null);
+  assert.equal(m.nietGezien, false);
+  plaatsIn(platen, m, '0-0', 'b', 'na');
+  assert.deepEqual(platenInVak(platen, '0-0').map((p) => p.id), ['a', 'b', 'm']);
+  plaatsIn(platen, m, '2-0', null, 'na');
+  assert.deepEqual(platenInVak(platen, '2-0').map((p) => p.id), ['m']);
+});
+
+test('Niet gezien: telt niet mee in het vak en staat niet in de bak', () => {
+  const platen = [{ id: 'a', vakId: '0-0', positie: 0, status: 'herkend' }, { id: 'b', vakId: '0-0', positie: 1, status: 'herkend', nietGezien: true }];
+  assert.deepEqual(platenInVak(platen, '0-0').map((p) => p.id), ['a']);
+  assert.equal(telling(platen, '0-0').totaal, 1);
+  assert.equal(telling(platen).totaal, 2);
+});
+
+test('Draaien: uit de kast, teller omhoog, terugzetten op zijn plek; lijst meest gedraaid', () => {
+  const a = { id: 'a' };
+  const b = { id: 'b', gedraaid: 2 };
+  draai(a, 1000);
+  assert.equal(a.eruit, 1000);
+  assert.equal(a.gedraaid, 1);
+  assert.equal(a.laatstGedraaid, 1000);
+  draai(b, 2000);
+  terugOpPlek(b);
+  assert.equal(b.eruit, null);
+  assert.equal(b.gedraaid, 3);
+  assert.deepEqual(meestGedraaid([a, b, { id: 'c' }]).map((p) => p.id), ['b', 'a']);
+});
+
+test('Verwerken opnieuw: bekende platen houden hun gegevens, verhuisde komen mee, weggehaalde niet gezien', async () => {
+  const { verwerkOpnieuw } = await import('../js/scan.js');
+  const platen = [
+    bekend('a', 'Caravan', 'Waterloo Lily', { positie: 0, favoriet: true, discogsId: 7 }),
+    bekend('c', 'Weather Report', '8:30', { positie: 1 }),
+    bekend('z', 'Can', 'Tago Mago', { vakId: '3-3', positie: 4, eruit: 5 }),
+  ];
+  const ruggen = [
+    { x_links: 0, x_rechts: 10, ...gelezen('Can', 'Tago Mago') },
+    { x_links: 10, x_rechts: 20, ...gelezen('Caravan', 'Waterloo Lily') },
+    { x_links: 20, x_rechts: 30, ...gelezen('Gong', 'You') },
+  ];
+  let n = 0;
+  const foto = { id: 'f2' };
+  const r = await verwerkOpnieuw({ foto, ruggen, vakId: '0-0', platen, discogs: null, nieuwId: () => `n${n++}` });
+  assert.deepEqual(r.verhuisd.map((p) => p.id), ['z']);
+  assert.deepEqual(r.bijgewerkt.map((p) => p.id), ['a']);
+  assert.deepEqual(r.nietGezien.map((p) => p.id), ['c']);
+  assert.equal(r.nieuwe.length, 1);
+  const z = platen[2];
+  assert.deepEqual([z.vakId, z.positie, z.eruit, z.fotoId, z.verhuisdVan], ['0-0', 0, null, 'f2', '3-3']);
+  assert.equal(platen[0].favoriet, true);
+  assert.equal(platen[0].positie, 1);
+  assert.equal(r.nieuwe[0].artiest, 'Gong');
+  assert.deepEqual(foto.ruggen.map((x) => x.plaatId), ['z', 'a', 'n0']);
+});
+
+test('Verwerken extra foto: een plaat uit een ander vak verhuist in plaats van dubbel te komen', async () => {
+  const platen = [bekend('z', 'Can', 'Tago Mago', { vakId: '3-3', positie: 4 })];
+  const ruggen = [{ x_links: 0, x_rechts: 10, ...gelezen('Can', 'Tago Mago') }, { x_links: 10, x_rechts: 20, ...gelezen('', '') }];
+  const r = await verwerkRuggen({ foto: { id: 'f' }, ruggen, vakId: '0-0', platen, discogs: null, nieuwId: () => 'n' });
+  assert.deepEqual(r.verhuisd.map((p) => p.id), ['z']);
+  assert.equal(r.nieuwe.length, 1);
+  assert.equal(platen[0].vakId, '0-0');
+});
+
+test('Opnieuw scannen: een binnen het vak verplaatste plaat breekt het koppelen van onleesbare platen niet', () => {
+  const oud = [bekend('a', 'Caravan', 'Waterloo Lily'), bekend('x', '', ''), bekend('b', 'Soft Machine', 'Bundles'), bekend('m', 'Can', 'Tago Mago')];
+  const lezingen = [gelezen('Caravan', 'Waterloo Lily'), gelezen('Can', 'Tago Mago'), gelezen('', ''), gelezen('Soft Machine', 'Bundles')];
+  const { uitkomst, nietGezien } = vergelijkVak(oud, lezingen);
+  assert.deepEqual(uitkomst.map((u) => u.plaat?.id ?? null), ['a', 'm', 'x', 'b']);
+  assert.equal(nietGezien.length, 0);
+});
