@@ -1,4 +1,5 @@
 // Beeldbewerking: foto's op de juiste maat brengen voor de herkenning.
+import { grijs, vindRuggen, ruggenTussen } from './ruggen.js';
 
 // Grenzen van het model voor beelden in hoge resolutie.
 export const MAX_RAND = 2576;
@@ -37,8 +38,8 @@ export function verwerkteMaat(breedte, hoogte, maxRand = MAX_RAND, maxTegels = M
 }
 
 // Tekent een bron (video, bitmap) verkleind op een canvas en geeft een JPEG terug.
-export async function naarJpeg(bron, bronBreedte, bronHoogte, kwaliteit = 0.85) {
-  const [w, h] = verwerkteMaat(bronBreedte, bronHoogte);
+export async function naarJpeg(bron, bronBreedte, bronHoogte, kwaliteit = 0.85, maxRand = MAX_RAND) {
+  const [w, h] = verwerkteMaat(bronBreedte, bronHoogte, maxRand);
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
@@ -57,23 +58,118 @@ export function blobNaarBase64(blob) {
   });
 }
 
-// Uitsnede rond één rug, met wat ruimte links en rechts, als data-URL.
-// ruimte: hoeveel van de fotohoogte er minstens aan elke kant bij komt.
-export async function rugUitsnede(bron, box, fotoBreedte, fotoHoogte, maxHoogte = 360, ruimte = 0.25) {
+function canvas(w, h) {
+  if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+async function naarBlob(c, kwaliteit = 0.85) {
+  if (c.convertToBlob) return c.convertToBlob({ type: 'image/jpeg', quality: kwaliteit });
+  return new Promise((ok) => c.toBlob(ok, 'image/jpeg', kwaliteit));
+}
+
+// Breedte waarop we naar randen zoeken: scherp genoeg en vlot.
+const ZOEK_BREEDTE = 1400;
+
+// Zoekt de ruggen in een foto. Coördinaten in pixels van de foto zelf,
+// x geldt op hoogte bereik.midden, helling is pixels opzij per pixel omlaag.
+export async function vindRuggenInFoto(bron) {
   const bitmap = bron instanceof Blob ? await createImageBitmap(bron) : bron;
-  const rugBreedte = Math.max(box.x_rechts - box.x_links, 8);
-  // Genoeg ruimte rondom, ook bij smalle ruggen.
-  const marge = Math.max(rugBreedte * 3, fotoHoogte * ruimte);
-  const x0 = Math.max(0, box.x_links - marge);
-  const x1 = Math.min(fotoBreedte, box.x_rechts + marge);
-  const schaal = Math.min(1, maxHoogte / fotoHoogte);
-  const canvas = document.createElement('canvas');
-  canvas.width = Math.round((x1 - x0) * schaal);
-  canvas.height = Math.round(fotoHoogte * schaal);
-  canvas.getContext('2d').drawImage(bitmap, x0, 0, x1 - x0, fotoHoogte, 0, 0, canvas.width, canvas.height);
+  const w = Math.min(ZOEK_BREEDTE, bitmap.width);
+  const h = Math.round((bitmap.height * w) / bitmap.width);
+  const c = canvas(w, h);
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(bitmap, 0, 0, w, h);
+  const r = vindRuggen(grijs(g.getImageData(0, 0, w, h).data, w, h), w, h);
+  const f = bitmap.width / w;
   return {
-    url: canvas.toDataURL('image/jpeg', 0.8),
-    // In procenten van de uitsnede, zodat het klopt hoe groot het beeld ook getoond wordt.
-    markeer: { links: ((box.x_links - x0) / (x1 - x0)) * 100, breedte: (rugBreedte / (x1 - x0)) * 100 },
+    bereik: { boven: Math.round(r.boven * f), onder: Math.round(r.onder * f), midden: Math.round(r.midden * f) },
+    ruggen: ruggenTussen(r.randen).map((s) => ({ ...s, x_links: Math.round(s.x_links * f), x_rechts: Math.round(s.x_rechts * f) })),
   };
+}
+
+// Eén blad met alle stroken onder elkaar: elke rug rechtgezet en een kwartslag
+// gedraaid (bovenkant links), met het nummer ervoor. Zo leest het model elke rug
+// apart en hoort elk antwoord bij een bekende plek op de foto.
+export async function rugStroken(bron, ruggen, bereik, maxRand = MAX_RAND) {
+  const bitmap = bron instanceof Blob ? await createImageBitmap(bron) : bron;
+  const lengte = bereik.onder - bereik.boven;
+  const rand = 3;
+  const nummer = 56;
+  const tussen = 6;
+  const hoogtes = ruggen.map((r) => r.x_rechts - r.x_links + 2 * rand);
+  // Zo weinig mogelijk kolommen, en zo nodig kleiner, tot het blad past.
+  let schaal = 1;
+  let indeling = null;
+  for (let poging = 0; poging < 12 && !indeling; poging++) {
+    for (let kol = 1; kol <= 4 && !indeling; kol++) {
+      const perKol = Math.ceil(ruggen.length / kol);
+      let hoogste = 0;
+      for (let k = 0; k < kol; k++) {
+        const deel = hoogtes.slice(k * perKol, (k + 1) * perKol);
+        hoogste = Math.max(hoogste, deel.reduce((a, b) => a + b * schaal + tussen, 0));
+      }
+      const breed = kol * (nummer + lengte * schaal) + (kol - 1) * 16;
+      const past = breed <= maxRand && hoogste <= maxRand && Math.ceil(breed / 28) * Math.ceil(hoogste / 28) <= MAX_TEGELS;
+      if (past) indeling = { kol, perKol, breed: Math.ceil(breed), hoog: Math.ceil(hoogste) };
+    }
+    if (!indeling) schaal *= 0.85;
+  }
+  const blad = canvas(indeling.breed, indeling.hoog);
+  const g = blad.getContext('2d');
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, indeling.breed, indeling.hoog);
+  g.textBaseline = 'middle';
+  g.textAlign = 'center';
+  let y = 0;
+  ruggen.forEach((r, i) => {
+    const kol = Math.floor(i / indeling.perKol);
+    if (i % indeling.perKol === 0) y = 0;
+    const x0 = kol * (nummer + lengte * schaal + 16);
+    const rij = hoogtes[i] * schaal;
+    const helling = (r.helling_links + r.helling_rechts) / 2;
+    g.save();
+    // Rechtzetten en draaien: de rug komt horizontaal te liggen, bovenkant links.
+    g.translate(x0 + nummer, y + rij);
+    g.scale(schaal, schaal);
+    g.rotate(-Math.PI / 2);
+    g.beginPath();
+    g.rect(0, 0, hoogtes[i], lengte);
+    g.clip();
+    // Voor een punt (u, v) in de strook: foto-x = links + u + helling * (v + boven - midden).
+    // Dat is de inverse van deze matrix; drawImage tekent in fotocoördinaten.
+    const links = r.x_links - rand;
+    const m = new DOMMatrix([1, 0, helling, 1, links + helling * (bereik.boven - bereik.midden), bereik.boven]).inverse();
+    g.transform(m.a, m.b, m.c, m.d, m.e, m.f);
+    g.drawImage(bitmap, 0, 0);
+    g.restore();
+    g.fillStyle = i % 2 ? '#e8e8e8' : '#d0d0d0';
+    g.fillRect(x0, y, nummer - 4, rij);
+    g.fillStyle = '#000';
+    g.font = `bold ${Math.max(12, Math.min(26, rij * 0.9))}px sans-serif`;
+    g.fillText(String(i + 1), x0 + (nummer - 4) / 2, y + rij / 2);
+    y += rij + tussen;
+  });
+  const blob = await naarBlob(blad, 0.9);
+  return { blob, base64: await blobNaarBase64(blob), breedte: indeling.breed, hoogte: indeling.hoog };
+}
+
+// Alles wat de herkenning per strook nodig heeft, of null als de foto
+// te weinig ruggen liet zien (dan zoekt het model zelf).
+export async function voorbereidStroken(beeld) {
+  try {
+    const bitmap = await createImageBitmap(beeld.blob);
+    const { ruggen, bereik } = await vindRuggenInFoto(bitmap);
+    if (ruggen.length < 3) return null;
+    const blad = await rugStroken(bitmap, ruggen, bereik);
+    // De hele foto gaat kleiner mee, alleen voor de samenhang.
+    const overzicht = await naarJpeg(bitmap, bitmap.width, bitmap.height, 0.8, 1568);
+    bitmap.close?.();
+    return { ruggen, bereik, blad, overzicht };
+  } catch {
+    return null;
+  }
 }

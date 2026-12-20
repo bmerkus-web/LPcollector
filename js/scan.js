@@ -61,6 +61,16 @@ export function kies(plaat, kandidaat) {
   return plaat;
 }
 
+// De plek van een rug op de foto; met helling als de foto zelf de randen gaf.
+export function rugBox(r) {
+  const box = { x_links: r.x_links, x_rechts: r.x_rechts };
+  if (r.helling_links !== undefined) {
+    box.helling_links = r.helling_links;
+    box.helling_rechts = r.helling_rechts;
+  }
+  return box;
+}
+
 // Verwerkt de ruggen van één foto: overlap met het vak overslaan, de rest
 // achteraan in het vak zetten en identificeren. Geeft de nieuwe platen terug.
 export async function verwerkRuggen({ foto, ruggen, vakId, platen, discogs, nieuwId, bijVoortgang = () => {} }) {
@@ -77,7 +87,7 @@ export async function verwerkRuggen({ foto, ruggen, vakId, platen, discogs, nieu
       vakId,
       positie: positie++,
       fotoId: foto.id,
-      rugBox: { x_links: r.x_links, x_rechts: r.x_rechts },
+      rugBox: rugBox(r),
       rugTekst: r.tekst,
       artiest: '',
       titel: '',

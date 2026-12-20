@@ -376,3 +376,164 @@ test('Geen code achter een //-commentaar', () => {
   }
   assert.deepEqual(fout, []);
 });
+
+// ---------- Randen in de foto ----------
+import { vindRuggen, voegSamen, xOpHoogte, vindPieken } from '../js/ruggen.js';
+import { rugBox } from '../js/scan.js';
+import { STROKEN_SCHEMA } from '../js/herkenning.js';
+
+// Een nagemaakte foto: schuine ruggen van wisselende breedte en grijswaarde.
+function nepRuggen(breedte, hoogte, randen, helling) {
+  const beeld = new Float32Array(breedte * hoogte);
+  const midden = hoogte / 2;
+  for (let y = 0; y < hoogte; y++) {
+    for (let x = 0; x < breedte; x++) {
+      // Welke rug: tel de randen links van dit punt, langs de helling teruggerekend.
+      const x0 = x - helling * (y - midden);
+      const nr = randen.filter((r) => r <= x0).length;
+      beeld[y * breedte + x] = 60 + ((nr * 97) % 150);
+    }
+  }
+  return beeld;
+}
+
+test('Randen: schuine ruggen worden op de juiste plek gevonden', () => {
+  const randen = [40, 58, 71, 95, 110, 131, 149, 170, 184, 210, 228, 250];
+  for (const helling of [0, 0.2, -0.15]) {
+    const beeld = nepRuggen(300, 200, randen, helling);
+    const r = vindRuggen(beeld, 300, 200, { bereik: { boven: 10, onder: 190 }, venster: 100, minAfstand: 5 });
+    const gevonden = r.randen.map((x) => x.x);
+    for (const verwacht of randen) {
+      assert.ok(gevonden.some((x) => Math.abs(x - verwacht) <= 2), `rand ${verwacht} bij helling ${helling}: ${gevonden}`);
+    }
+    assert.ok(gevonden.length <= randen.length + 2, `te veel randen: ${gevonden.length}`);
+    const middenRand = r.randen.find((x) => Math.abs(x.x - 131) <= 2);
+    assert.ok(Math.abs(middenRand.helling - helling) <= 0.04, `helling ${middenRand.helling} i.p.v. ${helling}`);
+  }
+});
+
+test('Randen: pieken houden afstand, de hoogste wint', () => {
+  const p = new Float32Array(60);
+  p[10] = 5; p[12] = 9; p[30] = 7; p[50] = 1;
+  assert.deepEqual(vindPieken(p, 5), [12, 30, 50]);
+});
+
+test('Schuine rand: x op een andere hoogte', () => {
+  assert.equal(xOpHoogte({ x: 100, helling: 0.25 }, 140, 100), 110);
+});
+
+const strook = (a, b) => ({ x_links: a, x_rechts: b, helling_links: 0.1, helling_rechts: 0.1 });
+const lezing = (nr, soort, artiest = '', titel = '', leesbaarheid = 'goed') => ({ nr, soort, tekst: `${artiest} ${titel}`.trim(), artiest, titel, catalogusnummer: '', label: '', jaar: '', genre: '', leesbaarheid });
+
+test('Stroken samenvoegen: geen plaat valt weg, delen plakken aan elkaar', () => {
+  const stroken = [strook(0, 10), strook(10, 30), strook(30, 40), strook(40, 60)];
+  const r = voegSamen(stroken, [
+    lezing(1, 'geen_plaat'),
+    lezing(2, 'plaat', 'Caravan', '', 'matig'),
+    lezing(3, 'deel_van_vorige', '', 'In The Land Of Grey And Pink', 'goed'),
+    lezing(4, 'plaat', 'Weather Report', '8:30'),
+  ]);
+  assert.equal(r.length, 2);
+  assert.deepEqual([r[0].x_links, r[0].x_rechts], [10, 40]);
+  assert.equal(r[0].titel, 'In The Land Of Grey And Pink');
+  assert.equal(r[0].leesbaarheid, 'goed');
+  assert.equal(r[1].artiest, 'Weather Report');
+  assert.equal(r[1].helling_links, 0.1);
+  assert.equal(r[1].nr, undefined);
+});
+
+test('Stroken samenvoegen: twee ruggen in één strook en een vergeten strook', () => {
+  const stroken = [strook(0, 20), strook(20, 30)];
+  const r = voegSamen(stroken, [lezing(1, 'plaat', 'Cuby + Blizzards', 'Groeten Uit Grollo'), lezing(1, 'plaat', 'Frank Zappa', "Chunga's Revenge")]);
+  assert.equal(r.length, 3);
+  assert.deepEqual(r.map((x) => [x.x_links, x.x_rechts]), [[0, 10], [10, 20], [20, 30]]);
+  assert.equal(r[1].artiest, 'Frank Zappa');
+  assert.equal(r[2].leesbaarheid, 'onleesbaar');
+});
+
+test('Stroken samenvoegen: dezelfde plaat in twee buurstroken wordt één', () => {
+  const r = voegSamen([strook(0, 10), strook(10, 20), strook(20, 30)], [
+    lezing(1, 'plaat', 'Hubert Laws', 'Morning Star'),
+    lezing(2, 'plaat', 'hubert laws', 'Morning Star '),
+    lezing(3, 'plaat', 'Hubert Laws', 'Afro-Classic'),
+  ]);
+  assert.equal(r.length, 2);
+  assert.equal(r[0].x_rechts, 20);
+});
+
+test('Rugbox bewaart de helling als die er is', () => {
+  assert.deepEqual(rugBox({ x_links: 1, x_rechts: 5 }), { x_links: 1, x_rechts: 5 });
+  assert.deepEqual(rugBox(strook(1, 5)), { x_links: 1, x_rechts: 5, helling_links: 0.1, helling_rechts: 0.1 });
+});
+
+test('Lezen per strook: twee beelden, strokenschema en ruggen op de plek uit de foto', async () => {
+  let verzoek;
+  class NepAnthropic {
+    constructor() {
+      this.beta = { messages: { create: async (v) => {
+        verzoek = v;
+        return { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ stroken: [lezing(1, 'plaat', 'A', 'B'), lezing(2, 'geen_plaat'), lezing(3, 'plaat', 'C', 'D')] }) }] };
+      } } };
+    }
+  }
+  zetSdkLader(async () => ({ default: NepAnthropic }));
+  const foto = { base64: 'QUJD', breedte: 800, hoogte: 600 };
+  const stroken = { ruggen: [strook(5, 20), strook(20, 31), strook(31, 50)], blad: { base64: 'REVG' }, overzicht: { base64: 'R0hJ' } };
+  const r = await leesRuggen('sleutel', foto, 'zuinig', stroken);
+  assert.equal(verzoek.output_config.format.schema, STROKEN_SCHEMA);
+  const beelden = verzoek.messages[0].content.filter((b) => b.type === 'image').map((b) => b.source.data);
+  assert.deepEqual(beelden, ['R0hJ', 'REVG']);
+  assert.match(verzoek.messages[0].content[2].text, /3 numbered strips/);
+  assert.deepEqual(r.map((x) => [x.x_links, x.x_rechts, x.artiest]), [[5, 20, 'A'], [31, 50, 'C']]);
+  // Te weinig stroken: het model zoekt zelf.
+  await leesRuggen('sleutel', foto, 'zuinig', { ruggen: [strook(0, 1)], blad: {} });
+  assert.notEqual(verzoek.output_config.format.schema, STROKEN_SCHEMA);
+});
+
+// ---------- Bak en panorama ----------
+import { kaftStand, plekOpFoto, xOpFoto, sorteer } from '../js/kaft.js';
+
+test('Bak: de voorste staat recht, erachter verder weg, ervoor omgeslagen', () => {
+  const voor = kaftStand(0);
+  const achter = kaftStand(2);
+  const om = kaftStand(-1);
+  assert.ok(achter.z < voor.z && achter.y < voor.y && achter.licht < voor.licht);
+  assert.ok(om.draai < -70 && om.y > 0);
+  assert.equal(kaftStand(-2), null);
+  assert.equal(kaftStand(9), null);
+  // Doorlopend: een klein stukje slepen geeft een kleine verandering.
+  assert.ok(Math.abs(kaftStand(-0.01).draai - voor.draai) < 2);
+  assert.ok(Math.abs(kaftStand(0.01).z - voor.z) < 1);
+});
+
+test('Panorama: van plek op de foto naar plek in de bak en terug', () => {
+  const boxen = [{ x_links: 10, x_rechts: 30 }, { x_links: 30, x_rechts: 40 }, { x_links: 60, x_rechts: 80 }];
+  assert.equal(plekOpFoto(boxen, 20), 0);
+  assert.equal(plekOpFoto(boxen, 10), -0.5);
+  assert.equal(plekOpFoto(boxen, 35), 1);
+  assert.equal(plekOpFoto(boxen, 45), 1);
+  assert.equal(plekOpFoto(boxen, 58), 2);
+  assert.equal(plekOpFoto(boxen, 0), 0);
+  assert.equal(plekOpFoto(boxen, 500), 2);
+  assert.equal(xOpFoto(boxen, 0), 20);
+  assert.equal(xOpFoto(boxen, 1.5), 52.5);
+  assert.equal(xOpFoto(boxen, 7), 70);
+});
+
+test('Sorteren: nieuwste eerst, artiest zonder "the", leeg achteraan', () => {
+  const p = (id, artiest, toegevoegd, jaar) => ({ id, artiest, titel: '', vakId: '0-0', positie: toegevoegd, toegevoegd, jaar });
+  const lijst = [p('a', 'The Who', 1, 1971), p('b', '', 3, null), p('c', 'Caravan', 2, 1970)];
+  assert.deepEqual(sorteer(lijst).map((x) => x.id), ['b', 'c', 'a']);
+  assert.deepEqual(sorteer(lijst, 'artiest').map((x) => x.id), ['c', 'a', 'b']);
+  assert.deepEqual(sorteer(lijst, 'jaar').map((x) => x.id), ['c', 'a', 'b']);
+  assert.deepEqual(sorteer(lijst, 'plek').map((x) => x.id), ['a', 'c', 'b']);
+});
+
+test('Randen: ook de rug tegen de rand van de foto krijgt een strook', () => {
+  const beeld = nepRuggen(300, 200, [60, 120, 180, 240], 0);
+  const r = vindRuggen(beeld, 300, 200, { bereik: { boven: 10, onder: 190 }, venster: 100, minAfstand: 5 });
+  const x = r.randen.map((a) => a.x);
+  assert.equal(x[0], 0);
+  assert.equal(x[x.length - 1], 299);
+  assert.equal(x.length, 6);
+});
