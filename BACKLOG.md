@@ -1,6 +1,7 @@
 # Backlog
 
 ## Open
+- **LP-22** (zelf) Plaat op een andere plek terugzetten: nog te kiezen tussen handmatig verplaatsen, opnieuw scannen dat verhuisde platen herkent, en "plaat eruit / terugzetten". Zie het voorstel in het gesprek.
 - **LP-18** Herkenning per strook testen met een echte API-sleutel op vak 1 en vak 2: hoeveel ruggen goed gelezen, per niveau (samen met LP-16).
 - **LP-19** Gebogen ruggen (platen die in een waaier staan): randen in twee stukken zoeken (boven en onder) in plaats van één rechte schuine lijn.
 - **LP-20** Naam van de app: eventueel "Groef" zoals in het ontwerp.
@@ -15,6 +16,7 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-21** (zelf) Plaat samenvoegen met de vorige of volgende (als een scheve rug als twee platen is gezien) of verwijderen, via de knop ⋯ bij de plaat. De best herkende blijft, met de rug over beide; je blijft op dezelfde plek in het vak.
 - **LP-17** (zelf) Alle platen op de foto en "door een platenbak vliegen" in het Groef-ontwerp:
   - De app zoekt zelf de randen tussen de ruggen in de foto, ook schuin (78 i.p.v. 18 op vak 2). Elke rug gaat rechtgezet en genummerd naar het model, dat per strook leest; de plek op de foto komt uit de foto zelf. Stukken van dezelfde rug worden samengevoegd, twee ruggen in één strook gesplitst.
   - Vak: de foto als brede strook met de huidige rug schuin oplichtend en pijltjes erboven en eronder; slepen over de foto bladert mee. Daaronder een 3D-platenbak: slepen slaat de voorste hoes om en de volgende komt naar voren. Kaart met plek, titel, hartje, Hoes/Invullen en pijlen.

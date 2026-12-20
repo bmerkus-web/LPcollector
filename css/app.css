@@ -372,6 +372,17 @@ button.pil { cursor: pointer; }
 .plekkaart .wie { color: var(--zacht); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .plekkaart .hart { position: static; background: var(--vlak2); color: var(--ink); width: 42px; height: 42px; }
 .plekkaart .hart.aan { color: var(--accent); }
+.plekkaart .meer { width: 42px; height: 42px; border: 0; background: var(--vlak2); }
+.bewerklijst { display: grid; gap: 8px; margin-top: 12px; }
+.bewerkknop {
+  display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 8px 12px; cursor: pointer; text-align: left;
+  border: 1px solid var(--rand); border-radius: 14px; background: var(--bg); color: var(--ink);
+}
+.bewerkknop > span:not(.hoesje) { flex: 1; display: flex; flex-direction: column; }
+.bewerkknop small { color: var(--zacht); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bewerkknop .hoesje { width: 40px; height: 40px; }
+.bewerkknop svg { color: var(--accent); }
+.bewerkknop.gevaar, .bewerkknop.gevaar svg { color: #c8402f; }
 .plekkaart .acties { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
 .plekkaart .pijlen .rond { width: 40px; height: 40px; }
 .plekkaart .acties .knop { font-size: 14px; min-height: 40px; padding: 7px 14px; }
