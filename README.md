@@ -1,5 +1,7 @@
 # LP Collector
 
+Live: https://bmerkus-web.github.io/LPcollector/ (GitHub Pages, branch main).
+
 Web-app voor de telefoon om een platencollectie te catalogiseren:
 
 1. **Vak** – tik in de kast op een vak en kies een foto van de ruggen (camera of fotorol). De hele foto wordt in één keer
