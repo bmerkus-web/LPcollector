@@ -3,11 +3,11 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#14110f">
+  <meta name="theme-color" content="#151210">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>LP Collector</title>
-  <meta name="claude:search" content="Telefoon-app om een platencollectie te catalogiseren: kies een vak in de platenkast, kies een foto van de ruggen en Claude probeert alle platen in één keer te herkennen. Daarna blader je door de kaften en zie je in de kast per vak welke platen herkend zijn en welke niet. Donker, met een houten kastraster en veegbare hoezen.">
+  <meta name="claude:search" content="Telefoon-app om een platencollectie te catalogiseren: kies een vak in de platenkast, kies een foto van de ruggen en Claude probeert alle platen in één keer te herkennen. Daarna blader je door de kaften en zie je in een getekende houten kast per vak welke platen herkend zijn (groen) en welke niet (oranje, rood). Met zoeken op artiest, titel, genre en jaar.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
@@ -15,8 +15,8 @@
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-plaat" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="rgba(255,255,255,.18)" stroke-width=".8"/><circle cx="12" cy="12" r="3.4" fill="#e8483c"/><circle cx="12" cy="12" r="1" fill="#000"/></symbol>
     <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
-    <symbol id="i-kast" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 12h18M12 3v18" stroke="currentColor" stroke-width="1.8"/></symbol>
     <symbol id="i-instel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
     <symbol id="i-hoes" viewBox="0 0 24 24"><rect x="2.5" y="4" width="14" height="16" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M16.5 6.5a6 6 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="9.5" cy="12" r="2" fill="currentColor"/></symbol>
     <symbol id="i-sluit" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
@@ -26,41 +26,59 @@
     <symbol id="i-zoek" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m15 15 6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
     <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
     <symbol id="i-uit" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 5h16l-6 8v6l-4-2v-4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
   </svg>
+
+  <header class="balk">
+    <button id="naarKast" class="merk"><svg><use href="#i-plaat"/></svg>LP Collector</button>
+    <button id="naarInstellingen" class="knop licht"><svg><use href="#i-instel"/></svg><span>Instellingen</span><span id="syncTeller" class="teller" hidden></span></button>
+  </header>
 
   <main>
     <!-- Kast: overzicht en zoeken -->
     <section id="kast" class="scherm actief">
-      <div class="zoekbalk">
-        <svg><use href="#i-zoek"/></svg>
-        <input type="search" id="zoekveld" placeholder="Artiest, titel, label, jaar" autocomplete="off">
+      <div class="cijfers">
+        <div><b id="telTotaal">0</b><span>platen</span></div>
+        <div class="goed"><b id="telHerkend">0</b><span>herkend</span></div>
+        <div class="open"><b id="telNiet">0</b><span>niet herkend</span></div>
       </div>
+      <label class="zoekbalk">
+        <svg><use href="#i-zoek"/></svg>
+        <input type="search" id="zoekveld" placeholder="Zoek op artiest, titel, label of jaar" autocomplete="off">
+      </label>
       <div id="facetten" class="chips"></div>
       <div id="kastKaart" class="kastgrid"></div>
+      <p class="hint" id="kastHint">Tik op een vak om er een foto van te kiezen.</p>
       <ul id="zoekLijst" class="lijst"></ul>
     </section>
 
     <!-- Eén vak: foto kiezen en door de kaften bladeren -->
     <section id="vak" class="scherm">
-      <header class="vakkop">
-        <button id="terug" class="rond klein" aria-label="Terug naar de kast"><svg><use href="#i-links"/></svg></button>
-        <span id="vakTitel" class="vaklabel groot"></span>
-        <span class="teltje"><span class="stip"></span><b id="telGoed">0</b></span>
-        <button id="filterOpen" class="teltje knopje" aria-label="Alleen niet herkende platen"><span class="stip onbekend"></span><b id="telOpen">0</b></button>
+      <div class="vakkop">
+        <button id="terug" class="knop licht"><svg><use href="#i-links"/></svg>Kast</button>
+        <h1>Vak <span id="vakTitel"></span></h1>
+        <label class="knop hoofd foto"><svg><use href="#i-camera"/></svg>Foto kiezen<input type="file" id="fotoInvoer" accept="image/*" hidden></label>
+      </div>
+      <div class="vakstand" id="vakStand">
+        <span class="pil goed"><span class="stip"></span><b id="telGoed">0</b> herkend</span>
+        <button id="filterOpen" class="pil open"><span class="stip onbekend"></span><b id="telOpen">0</b> niet herkend</button>
         <span class="ruimte"></span>
-        <button id="vakLeeg" class="rond klein" aria-label="Vak leegmaken"><svg><use href="#i-weg"/></svg></button>
-        <label class="knop hoofd" aria-label="Foto kiezen"><svg><use href="#i-camera"/></svg><input type="file" id="fotoInvoer" accept="image/*" hidden></label>
-      </header>
-      <div id="bezig" class="fotokaart bezig" hidden><img alt=""></div>
+        <button id="vakLeeg" class="knop licht klein" aria-label="Vak leegmaken"><svg><use href="#i-weg"/></svg></button>
+      </div>
+      <div id="bezig" class="fotokaart bezig" hidden><img alt=""><span>Platen herkennen…</span></div>
       <label id="leegVak" class="leegvak" hidden>
         <svg><use href="#i-camera"/></svg>
+        <b>Kies een foto van dit vak</b>
+        <span>Alle ruggen in één keer</span>
         <input type="file" id="fotoInvoerLeeg" accept="image/*" hidden>
       </label>
-      <div id="kaften" class="kaften"></div>
-      <div id="bladeren" class="bladeren">
-        <button id="vorige" class="rond klein" aria-label="Vorige"><svg><use href="#i-links"/></svg></button>
-        <span id="kaftTeller"></span>
-        <button id="volgende" class="rond klein" aria-label="Volgende"><svg><use href="#i-rechts"/></svg></button>
+      <div id="bak" class="bak">
+        <div id="kaften" class="kaften"></div>
+        <div id="bladeren" class="bladeren">
+          <button id="vorige" class="rond" aria-label="Vorige"><svg><use href="#i-links"/></svg></button>
+          <span id="kaftTeller"></span>
+          <button id="volgende" class="rond" aria-label="Volgende"><svg><use href="#i-rechts"/></svg></button>
+        </div>
       </div>
       <div id="vakBalk" class="vakbalk"></div>
       <div id="rugBeeld" class="rugbeeld"></div>
@@ -69,36 +87,51 @@
 
     <!-- Instellingen -->
     <section id="instellingen" class="scherm">
-      <h2 class="alleen-app">Sleutels</h2>
-      <label class="veld alleen-app">Claude API-sleutel
-        <input type="password" id="claudeSleutel" autocomplete="off" placeholder="sk-ant-…">
-      </label>
-      <label class="veld alleen-app">Discogs-token
-        <span class="rij"><input type="password" id="discogsToken" autocomplete="off"><button id="discogsTest" class="knop">Test</button></span>
-        <small id="discogsWie"></small>
-      </label>
-      <label class="schakel alleen-app"><input type="checkbox" id="autoDiscogs"> Herkende platen meteen naar Discogs</label>
+      <h1>Instellingen</h1>
 
-      <h2>Kast</h2>
-      <div class="rij">
-        <label class="veld klein">Rijen <input type="number" id="kastRijen" min="1" max="12"></label>
-        <label class="veld klein">Kolommen <input type="number" id="kastKolommen" min="1" max="12"></label>
+      <div class="kaart">
+        <h2>Kast</h2>
+        <p class="sub">Vakken heten A1, B1, … (kolom = letter, rij = nummer, van boven).</p>
+        <div class="rij">
+          <label class="veld">Rijen <input type="number" id="kastRijen" min="1" max="12" inputmode="numeric"></label>
+          <label class="veld">Kolommen <input type="number" id="kastKolommen" min="1" max="12" inputmode="numeric"></label>
+        </div>
       </div>
 
-      <h2>Collectie</h2>
-      <div id="statistiek" class="statistiek"></div>
-      <div class="knoppen alleen-app">
-        <button id="syncNu" class="knop">Naar Discogs</button>
-        <button id="exporteer" class="knop">Exporteren</button>
-        <label class="knop">Importeren<input type="file" id="importeer" accept="application/json" hidden></label>
+      <div class="kaart">
+        <h2>Collectie</h2>
+        <div id="statistiek" class="statistiek"></div>
+        <div class="knoppen alleen-app">
+          <button id="exporteer" class="knop">Exporteren</button>
+          <label class="knop">Importeren<input type="file" id="importeer" accept="application/json" hidden></label>
+        </div>
+      </div>
+
+      <div class="kaart alleen-app">
+        <h2>Claude</h2>
+        <label class="veld">API-sleutel
+          <input type="password" id="claudeSleutel" autocomplete="off" placeholder="sk-ant-…">
+        </label>
+        <p class="sub">Maak er een aan op console.anthropic.com. Blijft op dit apparaat.</p>
+      </div>
+
+      <div class="kaart alleen-app">
+        <h2>Discogs</h2>
+        <label class="veld">Token
+          <span class="rij"><input type="password" id="discogsToken" autocomplete="off"><button id="discogsTest" class="knop">Test</button></span>
+        </label>
+        <small id="discogsWie"></small>
+        <p class="sub">discogs.com → Settings → Developers → Generate new token.</p>
+        <label class="schakel"><input type="checkbox" id="autoDiscogs"> Herkende platen meteen naar Discogs</label>
+        <button id="syncNu" class="knop">Nu naar Discogs</button>
+      </div>
+
+      <div class="kaart alleen-artifact">
+        <h2>Discogs</h2>
+        <p class="sub">Discogs werkt alleen in de app-versie. Hier in Claude herkent Claude de platen zelf en blijft de collectie in deze pagina bewaard.</p>
       </div>
     </section>
   </main>
-
-  <nav id="tabs">
-    <button data-scherm="kast" class="actief" aria-label="Kast"><svg><use href="#i-kast"/></svg></button>
-    <button data-scherm="instellingen" aria-label="Instellingen"><svg><use href="#i-instel"/></svg><span id="syncTeller" class="teller" hidden></span></button>
-  </nav>
 
   <dialog id="plaatDialoog" class="blad"><div class="inhoud"></div></dialog>
   <dialog id="bevestigDialoog" class="blad">

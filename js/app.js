@@ -186,8 +186,8 @@ const actief = (naam) => $(`#${naam}`).classList.contains('actief');
 
 function toonScherm(naam) {
   document.querySelectorAll('.scherm').forEach((s) => s.classList.toggle('actief', s.id === naam));
-  const tab = naam === 'vak' ? 'kast' : naam;
-  document.querySelectorAll('#tabs button').forEach((b) => b.classList.toggle('actief', b.dataset.scherm === tab));
+  $('#naarInstellingen').setAttribute('aria-pressed', String(naam === 'instellingen'));
+  window.scrollTo(0, 0);
   if (naam === 'kast') renderKastScherm();
   if (naam === 'instellingen') renderInstellingen();
 }
@@ -327,7 +327,7 @@ function renderVak() {
   $('#telOpen').textContent = t.twijfel + t.onbekend;
   $('#filterOpen').classList.toggle('aan', staat.alleenOpen);
   $('#vakLeeg').hidden = t.totaal === 0;
-  $('#vak .vakkop').classList.toggle('leeg', t.totaal === 0);
+  $('#vakStand').classList.toggle('leeg', t.totaal === 0);
 
   const bezigFoto = staat.bezig.get(id);
   $('#bezig').hidden = !bezigFoto;
@@ -413,12 +413,10 @@ function vulKaft(k, p) {
   if (p.status === 'twijfel' || p.status === 'onbekend') {
     const acties = maak('div', 'acties');
     const foto = maak('button', 'knop hoofd');
-    foto.innerHTML = icoon('hoes');
-    foto.setAttribute('aria-label', 'Hoes fotograferen');
+    foto.innerHTML = `${icoon('hoes')}Hoes`;
     foto.onclick = () => vraagHoes(p);
     const pen = maak('button', 'knop');
-    pen.innerHTML = icoon('pen');
-    pen.setAttribute('aria-label', 'Zelf invullen');
+    pen.innerHTML = `${icoon('pen')}Zelf invullen`;
     pen.onclick = () => openPlaat(p);
     acties.append(foto, pen);
     k.append(acties);
@@ -716,6 +714,7 @@ function renderKast({ treffers = null } = {}) {
       const id = vakId(r, k);
       const vak = maak('button', 'vak');
       vak.dataset.vak = id;
+      vak.setAttribute('aria-label', `Vak ${vakNaam(id)}`);
       const inVak = platenInVak(staat.platen, id);
       const t = telling(staat.platen, id);
       vak.append(maak('span', 'naam', vakNaam(id)));
@@ -725,6 +724,10 @@ function renderKast({ treffers = null } = {}) {
         const open = t.twijfel + t.onbekend;
         if (open) aantal.append(maak('b', 'open', String(open)));
         vak.append(aantal);
+      } else {
+        const leeg = maak('span', 'leegteken');
+        leeg.innerHTML = icoon('camera');
+        vak.append(leeg);
       }
       if (staat.bezig.has(id)) vak.classList.add('bezig');
       const ruggen = maak('div', 'ruggen');
@@ -752,6 +755,11 @@ function renderKastScherm() {
   const grid = renderKast({ treffers: zoektIets ? new Set(resultaat.map((p) => p.id)) : null });
   grid.id = 'kastKaart';
   $('#kastKaart').replaceWith(grid);
+  const totaal = telling(staat.platen);
+  $('#telTotaal').textContent = totaal.totaal;
+  $('#telHerkend').textContent = totaal.herkend;
+  $('#telNiet').textContent = totaal.twijfel + totaal.onbekend;
+  $('#kastHint').hidden = staat.platen.length > 0;
 
   const { genres, decennia } = facetten(staat.platen);
   const chips = $('#facetten');
@@ -786,11 +794,11 @@ function renderInstellingen() {
 function renderStatistiek() {
   const tel = (f) => staat.platen.filter(f).length;
   $('#statistiek').innerHTML = `
-    <div><b>${staat.platen.length}</b></div>
-    <div><span class="stip"></span>${tel((p) => p.status === 'herkend')}</div>
-    <div><span class="stip twijfel"></span>${tel((p) => p.status === 'twijfel')}</div>
-    <div><span class="stip onbekend"></span>${tel((p) => p.status === 'onbekend')}</div>
-    <div class="alleen-app">Discogs ${tel((p) => p.discogsInstanceId)}</div>`;
+    <div><b>${staat.platen.length}</b> platen</div>
+    <div><span class="stip"></span>${tel((p) => p.status === 'herkend')} herkend</div>
+    <div><span class="stip twijfel"></span>${tel((p) => p.status === 'twijfel')} twijfel</div>
+    <div><span class="stip onbekend"></span>${tel((p) => p.status === 'onbekend')} onbekend</div>
+    <div class="alleen-app">${tel((p) => p.discogsInstanceId)} in Discogs</div>`;
 }
 
 function exporteer() {
@@ -829,7 +837,8 @@ async function laadPlaten() {
 function start() {
   document.body.classList.toggle('artifact', alsArtifact());
 
-  document.querySelectorAll('#tabs button').forEach((b) => { b.onclick = () => toonScherm(b.dataset.scherm); });
+  $('#naarKast').onclick = () => toonScherm('kast');
+  $('#naarInstellingen').onclick = () => toonScherm(actief('instellingen') ? 'kast' : 'instellingen');
   $('#zoekveld').oninput = (e) => { staat.zoek.tekst = e.target.value; renderKastScherm(); };
 
   // Vak
