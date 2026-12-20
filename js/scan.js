@@ -2,6 +2,7 @@
 import { overlap, rangschik, statusVoor } from './match.js';
 import { naarPlaat } from './discogs.js';
 import { platenInVak, volgendePositie } from './kast.js';
+import { vergelijkVak, zoekVerhuisd, lijktOp, lezingLeesbaar, ZELFDE } from './verhuis.js';
 
 const MAX_KANDIDATEN = 6;
 
@@ -71,52 +72,132 @@ export function rugBox(r) {
   return box;
 }
 
-// Verwerkt de ruggen van één foto: overlap met het vak overslaan, de rest
-// achteraan in het vak zetten en identificeren. Geeft de nieuwe platen terug.
+// Wat er van een rug gelezen is, in de vorm die identificeer verwacht.
+function lezingVan(r) {
+  return {
+    tekst: r.tekst,
+    artiest: r.artiest,
+    titel: r.titel,
+    catalogusnummer: r.catalogusnummer,
+    label: r.label,
+    jaar: r.jaar,
+    genre: r.genre,
+    leesbaarheid: r.leesbaarheid,
+  };
+}
+
+function nieuwePlaat(r, { vakId, positie, foto, nieuwId }) {
+  return {
+    id: nieuwId(),
+    vakId,
+    positie,
+    fotoId: foto.id,
+    rugBox: rugBox(r),
+    rugTekst: r.tekst,
+    artiest: '',
+    titel: '',
+    status: 'bezig',
+    toegevoegd: Date.now(),
+  };
+}
+
+// Een bekende plaat staat (weer) op deze plek van deze foto.
+function zetOpFoto(p, r, { vakId, positie, foto }) {
+  Object.assign(p, { vakId, positie, fotoId: foto.id, rugBox: rugBox(r), nietGezien: false, eruit: null });
+  if (r.tekst) p.rugTekst = r.tekst;
+}
+
+// Eén voor één opzoeken; na elke plaat een seintje voor het scherm.
+async function identificeerAlle(paren, discogs, bijVoortgang, lijst) {
+  for (const [plaat, r] of paren) {
+    try {
+      await identificeer(plaat, lezingVan(r), discogs);
+    } catch (fout) {
+      Object.assign(plaat, { artiest: r.artiest, titel: r.titel, status: 'twijfel', fout: String(fout.message ?? fout) });
+    }
+    bijVoortgang(lijst, plaat);
+  }
+}
+
+// Verwerkt de ruggen van één extra foto van een vak: overlap met het vak overslaan,
+// platen uit een ander vak verhuizen, de rest achteraan in het vak zetten en
+// identificeren. Geeft de nieuwe en de verhuisde platen terug.
 export async function verwerkRuggen({ foto, ruggen, vakId, platen, discogs, nieuwId, bijVoortgang = () => {} }) {
   const bestaande = platenInVak(platen, vakId);
   const gelezen = ruggen.map((r) => ({ rugTekst: r.tekst, artiest: r.artiest, titel: r.titel }));
   const overslaan = overlap(bestaande, gelezen);
+  const elders = platen.filter((p) => p.vakId !== vakId || p.nietGezien);
+  const rest = ruggen.slice(overslaan);
+  const uitElders = zoekVerhuisd(rest.map(lezingVan), elders);
   let positie = volgendePositie(platen, vakId);
   const nieuwe = [];
+  const verhuisd = [];
+  const teDoen = [];
   foto.ruggen = ruggen.map((r, i) => ({ ...r, plaatId: i < overslaan ? bestaande[bestaande.length - overslaan + i].id : null }));
-  for (let i = overslaan; i < ruggen.length; i++) {
-    const r = ruggen[i];
-    const plaat = {
-      id: nieuwId(),
-      vakId,
-      positie: positie++,
-      fotoId: foto.id,
-      rugBox: rugBox(r),
-      rugTekst: r.tekst,
-      artiest: '',
-      titel: '',
-      status: 'bezig',
-      toegevoegd: Date.now(),
-    };
+  rest.forEach((r, k) => {
+    const i = overslaan + k;
+    const oud = uitElders.get(k);
+    if (oud) {
+      oud.verhuisdVan = oud.vakId;
+      zetOpFoto(oud, r, { vakId, positie: positie++, foto });
+      foto.ruggen[i].plaatId = oud.id;
+      verhuisd.push(oud);
+      return;
+    }
+    const plaat = nieuwePlaat(r, { vakId, positie: positie++, foto, nieuwId });
     foto.ruggen[i].plaatId = plaat.id;
     nieuwe.push(plaat);
-  }
+    teDoen.push([plaat, r]);
+  });
   bijVoortgang(nieuwe);
-  for (let i = 0; i < nieuwe.length; i++) {
-    const r = ruggen[overslaan + i];
-    try {
-      await identificeer(nieuwe[i], {
-        tekst: r.tekst,
-        artiest: r.artiest,
-        titel: r.titel,
-        catalogusnummer: r.catalogusnummer,
-        label: r.label,
-        jaar: r.jaar,
-        genre: r.genre,
-        leesbaarheid: r.leesbaarheid,
-      }, discogs);
-    } catch (fout) {
-      Object.assign(nieuwe[i], { artiest: r.artiest, titel: r.titel, status: 'twijfel', fout: String(fout.message ?? fout) });
+  await identificeerAlle(teDoen, discogs, bijVoortgang, nieuwe);
+  return { nieuwe, overgeslagen: overslaan, verhuisd };
+}
+
+// Een vak opnieuw gescand: de foto is nu de waarheid. Bekende platen houden hun
+// gegevens en krijgen hun nieuwe plek, platen uit andere vakken verhuizen hierheen,
+// wat er niet meer staat is "niet gezien", de rest is nieuw.
+export async function verwerkOpnieuw({ foto, ruggen, vakId, platen, discogs, nieuwId, bijVoortgang = () => {} }) {
+  const oud = platenInVak(platen, vakId);
+  const inVak = new Set(oud);
+  const elders = platen.filter((p) => !inVak.has(p));
+  const lezingen = ruggen.map(lezingVan);
+  const { uitkomst, nietGezien } = vergelijkVak(oud, lezingen, elders);
+  const nieuwe = [];
+  const bijgewerkt = [];
+  const verhuisd = [];
+  const teDoen = [];
+  foto.ruggen = ruggen.map((r) => ({ ...r, plaatId: null }));
+  uitkomst.forEach((u, i) => {
+    const r = ruggen[i];
+    if (u.plaat) {
+      const p = u.plaat;
+      if (u.soort === 'verhuisd') {
+        p.verhuisdVan = p.vakId;
+        verhuisd.push(p);
+      } else {
+        bijgewerkt.push(p);
+      }
+      // Nog niet herkend en nu beter te lezen: opnieuw opzoeken.
+      const opnieuw = p.status !== 'herkend' && lezingLeesbaar(lezingen[i]) && lijktOp(p, lezingen[i]) < ZELFDE;
+      zetOpFoto(p, r, { vakId, positie: i, foto });
+      foto.ruggen[i].plaatId = p.id;
+      if (opnieuw) {
+        p.status = 'bezig';
+        teDoen.push([p, r]);
+      }
+      return;
     }
-    bijVoortgang(nieuwe, nieuwe[i]);
-  }
-  return { nieuwe, overgeslagen: overslaan };
+    const plaat = nieuwePlaat(r, { vakId, positie: i, foto, nieuwId });
+    foto.ruggen[i].plaatId = plaat.id;
+    nieuwe.push(plaat);
+    teDoen.push([plaat, r]);
+  });
+  for (const p of nietGezien) p.nietGezien = true;
+  const alle = [...nieuwe, ...bijgewerkt, ...verhuisd];
+  bijVoortgang(alle);
+  await identificeerAlle(teDoen, discogs, bijVoortgang, alle);
+  return { nieuwe, bijgewerkt, verhuisd, nietGezien };
 }
 
 // Hoe de foto met ruggen getoond wordt: zo ver ingezoomd dat elke rug aan te tikken is,

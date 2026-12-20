@@ -36,6 +36,10 @@
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
     <symbol id="i-meer" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="18.5" cy="12" r="1.8" fill="currentColor"/></symbol>
     <symbol id="i-samen" viewBox="0 0 24 24"><path d="M4 5v14M20 5v14M8 12h8M10 9l-3 3 3 3M14 9l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-speel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 8.5v7l6-3.5z" fill="currentColor"/></symbol>
+    <symbol id="i-terug" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-verplaats" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-opnieuw" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-min" viewBox="0 0 24 24"><path d="M5 12h14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
   </svg>
 
@@ -86,6 +90,9 @@
     <!-- Favorieten -->
     <section id="favorieten" class="scherm">
       <div class="kopregel"><div><h1>Favorieten</h1><p class="sub" id="favorietenSub"></p></div></div>
+      <div id="uitKast" class="sectie" hidden><h2>Uit de kast</h2><div class="inhoud"></div></div>
+      <div id="topLijst" class="sectie" hidden><h2>Meest gedraaid</h2><div class="inhoud"></div></div>
+      <div id="favorietenKop" class="sectie" hidden><h2>Favorieten</h2></div>
       <div id="favorietenGrid" class="raster"></div>
       <div id="favorietenLeeg" class="leeg" hidden><svg><use href="#i-hart"/></svg><b>Nog geen favorieten</b><span>Tik op het hartje bij een plaat</span></div>
     </section>
@@ -95,7 +102,7 @@
       <div class="vakkop">
         <button id="terug" class="rond licht" aria-label="Terug naar de platenkast"><svg><use href="#i-links"/></svg></button>
         <div class="titel"><h1>Vak <span id="vakTitel"></span></h1><span class="sub" id="vakSub"></span></div>
-        <label class="knop hoofd foto"><svg><use href="#i-camera"/></svg><span>Foto</span><input type="file" id="fotoInvoer" accept="image/*" hidden></label>
+        <button id="fotoKnop" class="knop hoofd foto"><svg><use href="#i-camera"/></svg><span>Foto</span></button>
         <button id="vakLeeg" class="rond licht" aria-label="Vak leegmaken"><svg><use href="#i-weg"/></svg></button>
       </div>
       <div id="panorama" class="panorama" hidden></div>
@@ -173,18 +180,25 @@
     <button data-tab="collectie"><svg><use href="#i-raster"/></svg><span>Collectie</span></button>
     <button data-tab="kast"><svg><use href="#i-kast"/></svg><span>Platenkast</span></button>
     <button data-tab="scannen" class="scan"><svg><use href="#i-camera"/></svg><span>Scannen</span></button>
-    <button data-tab="favorieten"><svg><use href="#i-hart"/></svg><span>Favorieten</span></button>
+    <button data-tab="favorieten"><svg><use href="#i-hart"/></svg><span>Favorieten</span><span id="eruitTeller" class="teller" hidden></span></button>
   </nav>
 
   <dialog id="scanDialoog" class="blad">
     <div class="inhoud">
       <button class="sluiten" value="" aria-label="Sluiten"><svg><use href="#i-sluit"/></svg></button>
-      <h2>Welk vak scan je?</h2>
-      <p class="sub">Kies het vak en dan een foto van de ruggen.</p>
+      <h2 id="kiesTitel">Welk vak scan je?</h2>
+      <p class="sub" id="kiesSub"></p>
       <div id="scanKast" class="kiesvak"></div>
     </div>
   </dialog>
   <input type="file" id="scanInvoer" accept="image/*" hidden>
+  <div id="plaatsBalk" class="plaatsbalk" hidden>
+    <span class="hoesje"></span>
+    <span class="wat"><small>Neerzetten</small><b></b></span>
+    <button id="plaatsVoor" class="knop">Ervoor</button>
+    <button id="plaatsNa" class="knop hoofd">Erna</button>
+    <button id="plaatsStop" class="rond licht" aria-label="Stoppen"><svg><use href="#i-sluit"/></svg></button>
+  </div>
   <dialog id="maatDialoog" class="blad">
     <div class="inhoud">
       <button class="sluiten" aria-label="Sluiten"><svg><use href="#i-sluit"/></svg></button>

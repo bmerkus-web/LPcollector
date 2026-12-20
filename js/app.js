@@ -5,11 +5,11 @@ import { alsArtifact } from './omgeving.js';
 import { naarJpeg, voorbereidStroken } from './beeld.js';
 import { leesRuggen, leesHoes } from './herkenning.js';
 import { Discogs, naarPlaat } from './discogs.js';
-import { verwerkRuggen, identificeer, kies, teSynchroniseren, plakPlaten, buurNa } from './scan.js';
-import { STANDAARD_KAST, vakNaam, alleVakken, platenInVak, plekInVak, verschuif } from './kast.js';
+import { verwerkRuggen, verwerkOpnieuw, identificeer, kies, teSynchroniseren, plakPlaten, buurNa } from './scan.js';
+import { STANDAARD_KAST, vakNaam, alleVakken, platenInVak, plekInVak, verschuif, plaatsIn } from './kast.js';
 import { zoek, facetten } from './zoeken.js';
 import { rangschik } from './match.js';
-import { telling, kaftenInVak, kaftKleur, plekOpFoto, sorteer, SORTERINGEN } from './kaft.js';
+import { telling, kaftenInVak, kaftKleur, plekOpFoto, sorteer, SORTERINGEN, draai, terugOpPlek, meestGedraaid } from './kaft.js';
 import { Bak } from './bak.js';
 import { Panorama } from './panorama.js';
 
@@ -53,6 +53,9 @@ const staat = {
   lijst: [],
   bakSleutel: null,
   scanVak: null,
+  scanModus: 'erbij',
+  // De plaat die nu een nieuwe plek krijgt.
+  plaatsen: null,
   // Per vak de foto die nog herkend wordt.
   bezig: new Map(),
   hoesVoor: null,
@@ -207,7 +210,9 @@ function toonScherm(naam) {
   }
   $('#naarInstellingen').setAttribute('aria-pressed', String(naam === 'instellingen'));
   if (was !== naam) window.scrollTo(0, 0);
+  if (naam !== 'vak') staat.plaatsen = null;
   renderScherm(naam);
+  verversPlaatsBalk();
 }
 
 function renderScherm(naam) {
@@ -220,10 +225,18 @@ function renderScherm(naam) {
 
 function verversOverzicht() {
   verversSyncTeller();
+  verversEruit();
   verversDiscogsKnop();
   const naam = document.querySelector('.scherm.actief')?.id;
   if (naam === 'instellingen') renderStatistiek();
   else if (naam) renderScherm(naam);
+}
+
+function verversEruit() {
+  const n = staat.platen.filter((p) => p.eruit).length;
+  const el = $('#eruitTeller');
+  el.hidden = n === 0;
+  el.textContent = n;
 }
 
 function verversDiscogsKnop() {
@@ -245,13 +258,44 @@ function naarDiscogs() {
 // ---------- Foto van een vak ----------
 let keten = Promise.resolve();
 
-async function fotoGekozen(bestand, vak) {
+async function fotoGekozen(bestand, vak, modus = 'erbij') {
   if (!bestand) return;
   geluid.klik();
-  return verwerkRugFoto(await leesFotoBestand(bestand), vak);
+  return verwerkRugFoto(await leesFotoBestand(bestand), vak, modus);
 }
 
-async function verwerkRugFoto(jpeg, vak) {
+// Een foto van een vak kiezen. Staat er al iets in het vak, dan eerst de vraag:
+// het hele vak opnieuw (verhuisde en weggehaalde platen bijwerken) of een stuk erbij.
+function startScan(vak) {
+  const kies = (modus) => {
+    staat.scanVak = vak;
+    staat.scanModus = modus;
+    // Meteen de foto kiezen: dat moet binnen deze tik gebeuren.
+    $('#scanInvoer').click();
+  };
+  if (!platenInVak(staat.platen, vak).length) {
+    kies('erbij');
+    return;
+  }
+  const dlg = $('#bewerkDialoog');
+  const knop = (naam, titel, uitleg, modus) => {
+    const b = maak('button', 'bewerkknop');
+    b.innerHTML = icoon(naam);
+    const t = maak('span');
+    t.append(maak('b', null, titel), maak('small', null, uitleg));
+    b.append(t);
+    b.onclick = () => { kies(modus); dlg.close(); };
+    return b;
+  };
+  const lijst = maak('div', 'bewerklijst');
+  lijst.append(
+    knop('opnieuw', 'Hele vak opnieuw', 'Verplaatste en weggehaalde platen bijwerken', 'opnieuw'),
+    knop('camera', 'Foto erbij', 'Het volgende stuk van dit vak', 'erbij'),
+  );
+  toonBlad(`Vak ${vakNaam(vak)}`, lijst);
+}
+
+async function verwerkRugFoto(jpeg, vak, modus = 'erbij') {
   const foto = { id: db.nieuwId(), soort: 'ruggen', vakId: vak, blob: jpeg.blob, breedte: jpeg.breedte, hoogte: jpeg.hoogte, datum: Date.now(), ruggen: [] };
   await bewaarFoto(foto);
   staat.fotoUrls.set(foto.id, URL.createObjectURL(jpeg.blob));
@@ -269,7 +313,8 @@ async function verwerkRugFoto(jpeg, vak) {
     try {
       const ruggen = await lezing;
       let eerste = true;
-      const { nieuwe } = await verwerkRuggen({
+      const verwerk = modus === 'opnieuw' ? verwerkOpnieuw : verwerkRuggen;
+      const r = await verwerk({
         foto,
         ruggen,
         vakId: vak,
@@ -282,9 +327,10 @@ async function verwerkRugFoto(jpeg, vak) {
           if (eerste) {
             eerste = false;
             staat.bezig.delete(vak);
-            if (staat.vak === vak && lijst.length) {
+            const eersteKaft = modus === 'opnieuw' ? platenInVak(staat.platen, vak)[0] : lijst[0];
+            if (staat.vak === vak && eersteKaft) {
               staat.alleenOpen = false;
-              staat.huidig = lijst[0].id;
+              staat.huidig = eersteKaft.id;
             }
           }
           verversOverzicht();
@@ -292,9 +338,16 @@ async function verwerkRugFoto(jpeg, vak) {
       });
       staat.bezig.delete(vak);
       await bewaarFoto(foto);
-      await bewaarPlaten(nieuwe);
-      if (!nieuwe.length) meld('Geen nieuwe platen op deze foto');
-      else if (nieuwe.some((p) => p.status !== 'herkend')) geluid.twijfel();
+      const nieuwe = r.nieuwe;
+      await bewaarPlaten([...nieuwe, ...r.verhuisd, ...(r.bijgewerkt ?? []), ...(r.nietGezien ?? [])]);
+      // Kort laten weten wat er verschoven is; alleen als er iets te melden valt.
+      const delen = [];
+      if (nieuwe.length && (r.verhuisd.length || r.nietGezien?.length)) delen.push(`${nieuwe.length} nieuw`);
+      if (r.verhuisd.length) delen.push(`${r.verhuisd.length} verhuisd`);
+      if (r.nietGezien?.length) delen.push(`${r.nietGezien.length} niet gezien`);
+      if (delen.length) meld(delen.join(' · '), true);
+      else if (!nieuwe.length && modus !== 'opnieuw') meld('Geen nieuwe platen op deze foto');
+      if (nieuwe.some((p) => p.status !== 'herkend')) geluid.twijfel();
       else geluid.goed();
       synchroniseer();
     } catch (e) {
@@ -363,7 +416,8 @@ function openVak(id, plaatId = null) {
 }
 
 function zichtbareKaften() {
-  return kaftenInVak(staat.platen, staat.vak, staat.alleenOpen, staat.behoud);
+  const lijst = kaftenInVak(staat.platen, staat.vak, staat.alleenOpen, staat.behoud);
+  return staat.plaatsen ? lijst.filter((p) => p.id !== staat.plaatsen) : lijst;
 }
 
 function renderVak() {
@@ -371,7 +425,8 @@ function renderVak() {
   if (!id) return;
   const t = telling(staat.platen, id);
   $('#vakTitel').textContent = vakNaam(id);
-  $('#vakSub').textContent = t.totaal ? `${t.totaal} ${t.totaal === 1 ? 'plaat' : 'platen'}` : 'Nog leeg';
+  const weg = staat.platen.filter((p) => p.vakId === id && p.nietGezien).length;
+  $('#vakSub').textContent = [t.totaal ? `${t.totaal} ${t.totaal === 1 ? 'plaat' : 'platen'}` : 'Nog leeg', weg ? `${weg} niet gezien` : ''].filter(Boolean).join(' · ');
   $('#telGoed').textContent = t.herkend;
   $('#telOpen').textContent = t.twijfel + t.onbekend;
   $('#filterOpen').classList.toggle('aan', staat.alleenOpen);
@@ -397,6 +452,7 @@ function renderVak() {
   renderBak(lijst);
   renderPanorama();
   toonHuidig();
+  verversPlaatsBalk();
 }
 
 function renderBak(lijst) {
@@ -443,7 +499,9 @@ function hoesVan(p) {
     else fotoUrl(p.hoesFotoId).then((u) => { if (u) img.src = u; });
     hoes.append(img);
   }
-  hoes.append(maak('span', `badge ${p.status}`, STATUS_TEKST[p.status] ?? ''));
+  if (p.nietGezien) hoes.append(maak('span', 'badge weg', 'Niet gezien'));
+  else if (p.eruit) hoes.append(maak('span', 'badge eruit', 'Uit de kast'));
+  else hoes.append(maak('span', `badge ${p.status}`, STATUS_TEKST[p.status] ?? ''));
   return hoes;
 }
 
@@ -457,8 +515,8 @@ function maakKaft(p, i) {
 
 function vulKaft(k, p) {
   if (!p) return;
-  const handtekening = [p.status, p.titel, p.artiest, p.hoes, p.hoesFotoId, p.rugTekst].join('|');
-  k.className = `kaft ${p.status}${k.classList.contains('vooraan') ? ' vooraan' : ''}`;
+  const handtekening = [p.status, p.titel, p.artiest, p.hoes, p.hoesFotoId, p.rugTekst, !!p.eruit].join('|');
+  k.className = `kaft ${p.status}${p.eruit ? ' eruit' : ''}${k.classList.contains('vooraan') ? ' vooraan' : ''}`;
   if (k.dataset.h === handtekening) return;
   k.dataset.h = handtekening;
   const hoes = hoesVan(p);
@@ -473,7 +531,7 @@ function bijWissel(i) {
   staat.huidig = p.id;
   geluid.tik();
   toonHuidig();
-  if (panorama.fotoId !== p.fotoId) renderPanorama();
+  if (p.rugBox && panorama.fotoId !== p.fotoId) renderPanorama();
 }
 
 const middenVan = (p) => (p?.rugBox ? (p.rugBox.x_links + p.rugBox.x_rechts) / 2 : null);
@@ -520,16 +578,19 @@ async function fotoMeta(fotoId) {
 async function renderPanorama() {
   const doos = $('#panorama');
   const p = staat.perId.get(staat.huidig);
-  if (!p?.fotoId || !p.rugBox) {
+  const inVak = platenInVak(staat.platen, staat.vak);
+  // Een plaat die (nog) geen plek op de foto heeft: de foto van het vak zonder markering.
+  const fotoId = p?.rugBox ? p.fotoId : inVak.some((x) => x.fotoId === panorama.fotoId && x.rugBox) ? panorama.fotoId : hoofdFoto(inVak);
+  if (!p || !fotoId) {
     doos.hidden = true;
     return;
   }
-  const meta = await fotoMeta(p.fotoId);
+  const meta = await fotoMeta(fotoId);
   if (!meta || staat.huidig !== p.id || !actief('vak')) return;
   doos.hidden = false;
-  const ruggen = platenInVak(staat.platen, staat.vak)
-    .filter((x) => x.fotoId === p.fotoId && x.rugBox)
-    .map((x) => ({ id: x.id, status: x.status, box: x.rugBox }));
+  const ruggen = inVak
+    .filter((x) => x.fotoId === fotoId && x.rugBox)
+    .map((x) => ({ id: x.id, status: x.eruit ? `${x.status} eruit` : x.status, box: x.rugBox }));
   panorama.toon(meta, ruggen);
   panorama.markeer(staat.huidig);
   bijPositie(bak.f);
@@ -551,7 +612,8 @@ function renderPlekKaart(p, i, aantal) {
   }
   const { index, totaal } = plekInVak(p, staat.platen);
   const boven = maak('div', 'boven');
-  boven.append(maak('span', `stip ${p.status}`), maak('span', null, `Plek ${index + 1} van ${totaal} · ${STATUS_TEKST[p.status] ?? ''}`));
+  boven.append(maak('span', `stip ${p.status}`), maak('span', null, `Plek ${index + 1} van ${totaal} · ${p.eruit ? 'Uit de kast' : STATUS_TEKST[p.status] ?? ''}`));
+  if (p.gedraaid) boven.append(maak('span', null, `· ${p.gedraaid}× gedraaid`));
   if (staat.alleenOpen) boven.append(maak('span', null, `· ${i + 1}/${aantal} open`));
 
   const hoofd = maak('div', 'hoofd');
@@ -566,11 +628,20 @@ function renderPlekKaart(p, i, aantal) {
 
   const acties = maak('div', 'acties');
   const open = p.status === 'twijfel' || p.status === 'onbekend';
-  const hoes = maak('button', `knop${open ? ' hoofd' : ''}`);
-  hoes.innerHTML = `${icoon('hoes')}Hoes`;
-  hoes.onclick = () => vraagHoes(p);
+  // Eruit: terugzetten. Herkend: draaien. Niet herkend: hoes of zelf invullen.
+  const hoes = maak('button', 'knop hoofd');
+  if (p.eruit) {
+    hoes.innerHTML = `${icoon('terug')}Terugzetten`;
+    hoes.onclick = () => vraagTerugzetten(p);
+  } else if (open) {
+    hoes.innerHTML = `${icoon('hoes')}Hoes`;
+    hoes.onclick = () => vraagHoes(p);
+  } else {
+    hoes.innerHTML = `${icoon('speel')}Draaien`;
+    hoes.onclick = () => draaiPlaat(p);
+  }
   const details = maak('button', 'knop');
-  details.innerHTML = open ? `${icoon('pen')}Invullen` : 'Details';
+  details.innerHTML = open && !p.eruit ? `${icoon('pen')}Invullen` : 'Details';
   details.onclick = () => openPlaat(p);
   const pijlen = maak('span', 'pijlen');
   const vorige = maak('button', 'rond');
@@ -602,18 +673,38 @@ function hartKnop(p) {
   return knop;
 }
 
-// Samenvoegen met de buurman of verwijderen: voor een rug die in tweeën is gezien.
-function openBewerk(p) {
+// Een blad onderin met een titel en keuzes.
+function toonBlad(titel, inhoud) {
   const dlg = $('#bewerkDialoog');
-  const el = $('.inhoud', dlg);
-  const inVak = platenInVak(staat.platen, p.vakId);
-  const i = inVak.findIndex((x) => x.id === p.id);
   const sluit = maak('button', 'sluiten');
   sluit.innerHTML = icoon('sluit');
   sluit.setAttribute('aria-label', 'Sluiten');
   sluit.onclick = () => dlg.close();
-  const kop = maak('h2', null, p.titel || p.gelezen?.titel || `Plek ${i + 1}`);
+  $('.inhoud', dlg).replaceChildren(sluit, maak('h2', null, titel), inhoud);
+  if (!dlg.open) dlg.showModal();
+}
+
+function keuzeKnop(naam, titel, uitleg, actie, klasse = '') {
+  const b = maak('button', `bewerkknop ${klasse}`);
+  b.innerHTML = icoon(naam);
+  const t = maak('span');
+  t.append(maak('b', null, titel));
+  if (uitleg) t.append(maak('small', null, uitleg));
+  b.append(t);
+  b.onclick = () => { $('#bewerkDialoog').close(); actie(); };
+  return b;
+}
+
+// Draaien, verplaatsen, samenvoegen met de buurman (voor een rug die in tweeën
+// is gezien) of verwijderen.
+function openBewerk(p) {
+  const dlg = $('#bewerkDialoog');
+  const inVak = platenInVak(staat.platen, p.vakId);
+  const i = inVak.findIndex((x) => x.id === p.id);
   const lijst = maak('div', 'bewerklijst');
+  if (p.eruit) lijst.append(keuzeKnop('terug', 'Terugzetten', '', () => vraagTerugzetten(p)));
+  else lijst.append(keuzeKnop('speel', 'Draaien', p.gedraaid ? `${p.gedraaid}× gedraaid` : '', () => draaiPlaat(p)));
+  lijst.append(keuzeKnop('verplaats', 'Verplaatsen', 'Naar een andere plek in de kast', () => kiesNieuwePlek(p)));
   const buur = (q, richting) => {
     const b = maak('button', 'bewerkknop');
     b.innerHTML = icoon('samen');
@@ -630,18 +721,74 @@ function openBewerk(p) {
     };
     return b;
   };
-  if (inVak[i - 1]) lijst.append(buur(inVak[i - 1], -1));
-  if (inVak[i + 1]) lijst.append(buur(inVak[i + 1], 1));
-  const weg = maak('button', 'bewerkknop gevaar');
-  weg.innerHTML = icoon('weg');
-  weg.append(maak('span', null, 'Verwijderen'));
-  weg.onclick = async () => {
-    dlg.close();
-    await verwijderMetBuur(p);
-  };
-  lijst.append(weg);
-  el.replaceChildren(sluit, kop, lijst);
-  dlg.showModal();
+  if (i >= 0 && inVak[i - 1]) lijst.append(buur(inVak[i - 1], -1));
+  if (i >= 0 && inVak[i + 1]) lijst.append(buur(inVak[i + 1], 1));
+  lijst.append(keuzeKnop('weg', 'Verwijderen', '', () => verwijderMetBuur(p), 'gevaar'));
+  toonBlad(p.titel || p.gelezen?.titel || (i >= 0 ? `Plek ${i + 1}` : 'Plaat'), lijst);
+}
+
+// ---------- Draaien, terugzetten en verplaatsen ----------
+async function draaiPlaat(p) {
+  draai(p);
+  geluid.goed();
+  await bewaarPlaten([p]);
+}
+
+function vraagTerugzetten(p) {
+  const lijst = maak('div', 'bewerklijst');
+  lijst.append(
+    keuzeKnop('terug', 'Op zijn plek', `Vak ${vakNaam(p.vakId)}`, async () => {
+      terugOpPlek(p);
+      geluid.goed();
+      await bewaarPlaten([p]);
+    }),
+    keuzeKnop('verplaats', 'Ergens anders', 'Kies het vak en de plek', () => kiesNieuwePlek(p)),
+  );
+  toonBlad('Terugzetten', lijst);
+}
+
+// Eerst het vak kiezen, dan in dat vak bladeren naar de plek.
+function kiesNieuwePlek(p) {
+  kiesVak('Naar welk vak?', p.vakId, (vak) => startPlaatsen(p, vak));
+}
+
+function startPlaatsen(p, vak) {
+  staat.plaatsen = p.id;
+  const balk = $('#plaatsBalk');
+  const hoesje = $('.hoesje', balk);
+  hoesje.style.backgroundImage = p.hoes ? `url("${p.hoes}")` : '';
+  hoesje.style.backgroundColor = kaftKleur(p.artiest || p.rugTekst || p.id);
+  $('.wat b', balk).textContent = p.titel || p.gelezen?.titel || 'Onbekende plaat';
+  openVak(vak, buurNa(platenInVak(staat.platen, vak), p.id)?.id ?? null);
+}
+
+async function plaatsHier(kant) {
+  const p = staat.perId.get(staat.plaatsen);
+  if (!p) return stopPlaatsen();
+  const doel = staat.lijst?.length ? staat.huidig : null;
+  const veranderd = plaatsIn(staat.platen, p, staat.vak, doel, kant);
+  staat.plaatsen = null;
+  staat.huidig = p.id;
+  staat.bakSleutel = null;
+  geluid.goed();
+  await bewaarPlaten(veranderd);
+}
+
+function stopPlaatsen() {
+  staat.plaatsen = null;
+  staat.bakSleutel = null;
+  if (actief('vak')) renderVak();
+  verversPlaatsBalk();
+}
+
+function verversPlaatsBalk() {
+  const aan = !!staat.plaatsen && actief('vak');
+  $('#plaatsBalk').hidden = !aan;
+  document.body.classList.toggle('plaatst', aan);
+  if (!aan) return;
+  const leeg = !staat.lijst?.length;
+  $('#plaatsVoor').hidden = leeg;
+  $('#plaatsNa').textContent = leeg ? 'Hier' : 'Erna';
 }
 
 async function samenvoegen(a, b) {
@@ -703,7 +850,7 @@ async function openPlaat(plaat) {
   const waar = maak('div', 'waar');
   waar.append(vakPlattegrond(plaat.vakId));
   const info = maak('div', 'plekinfo');
-  info.innerHTML = `<b>${vakNaam(plaat.vakId)}</b>${index + 1} / ${totaal}`;
+  info.innerHTML = `<b>${vakNaam(plaat.vakId)}</b>${plaat.nietGezien ? 'niet gezien bij de laatste scan' : plaat.eruit ? 'uit de kast' : `${index + 1} / ${totaal}`}${plaat.gedraaid ? ` · ${plaat.gedraaid}× gedraaid` : ''}`;
   waar.append(info);
   tekst.append(waar);
   kop.append(hoes, tekst);
@@ -809,7 +956,11 @@ async function openPlaat(plaat) {
     dlg.close();
     await verwijderMetBuur(plaat);
   };
-  knoppen.append(hoesKnop, links, rechtsKnop, weg);
+  const verplaats = maak('button', 'knop');
+  verplaats.innerHTML = icoon('verplaats');
+  verplaats.setAttribute('aria-label', 'Verplaatsen');
+  verplaats.onclick = () => { dlg.close(); kiesNieuwePlek(plaat); };
+  knoppen.append(hoesKnop, links, rechtsKnop, verplaats, weg);
   if (plaat.discogsUrl) {
     const a = maak('a', 'knop');
     a.href = plaat.discogsUrl;
@@ -833,14 +984,14 @@ function hoesKaart(p, { metVak = true } = {}) {
   kaart.append(hoes);
   kaart.append(maak('b', null, p.titel || p.gelezen?.titel || (p.status === 'bezig' ? '…' : 'Onbekende plaat')));
   kaart.append(maak('span', 'wie', [p.artiest || p.gelezen?.artiest, p.jaar].filter(Boolean).join(' · ') || ' '));
-  kaart.onclick = () => openVak(p.vakId, p.id);
-  kaart.onkeydown = (e) => { if (e.key === 'Enter') openVak(p.vakId, p.id); };
+  kaart.onclick = () => gaNaarPlaat(p);
+  kaart.onkeydown = (e) => { if (e.key === 'Enter') gaNaarPlaat(p); };
   return kaart;
 }
 
-function lijstVan(platen) {
-  const ul = maak('ul', 'lijst');
-  for (const p of platen) {
+function lijstVan(platen, { rechts = (p) => vakNaam(p.vakId), rang = false, knop = null } = {}) {
+  const ul = maak('ul', `lijst${rang ? ' rang' : ''}`);
+  for (const [n, p] of platen.entries()) {
     const li = maak('li');
     const img = maak('div', 'hoesje');
     if (p.hoes) img.style.backgroundImage = `url("${p.hoes}")`;
@@ -848,11 +999,18 @@ function lijstVan(platen) {
     const tekst = maak('div', 'tekst');
     tekst.append(maak('b', null, p.titel || p.gelezen?.titel || p.rugTekst || '?'));
     tekst.append(maak('span', null, [p.artiest || p.gelezen?.artiest, p.jaar].filter(Boolean).join(' · ')));
-    li.append(maak('span', `stip ${p.status}`), img, tekst, maak('span', 'vaklabel', vakNaam(p.vakId)));
-    li.onclick = () => openVak(p.vakId, p.id);
+    li.append(rang ? maak('span', 'nr', String(n + 1)) : maak('span', `stip ${p.status}`), img, tekst, maak('span', 'vaklabel', rechts(p)));
+    if (knop) li.append(knop(p));
+    li.onclick = () => gaNaarPlaat(p);
     ul.append(li);
   }
   return ul;
+}
+
+// Naar een plaat: in zijn vak, of het blad als hij daar niet (meer) staat.
+function gaNaarPlaat(p) {
+  if (p.nietGezien) openPlaat(p);
+  else openVak(p.vakId, p.id);
 }
 
 const MAX_IN_RASTER = 400;
@@ -863,6 +1021,8 @@ function renderCollectie() {
   let resultaat = tekst.trim() || genre || decennium ? zoek(staat.platen, staat.zoek) : [...staat.platen];
   if (status === 'herkend') resultaat = resultaat.filter((p) => p.status === 'herkend');
   if (status === 'open') resultaat = resultaat.filter((p) => p.status === 'twijfel' || p.status === 'onbekend');
+  if (status === 'eruit') resultaat = resultaat.filter((p) => p.eruit);
+  if (status === 'weg') resultaat = resultaat.filter((p) => p.nietGezien);
   const t = telling(staat.platen);
   $('#collectieSub').textContent = t.totaal
     ? `${t.totaal} platen · ${t.herkend} herkend · ${t.twijfel + t.onbekend} niet herkend`
@@ -879,6 +1039,8 @@ function renderCollectie() {
   };
   chip('Herkend', status === 'herkend', () => { staat.zoek.status = status === 'herkend' ? '' : 'herkend'; });
   chip('Niet herkend', status === 'open', () => { staat.zoek.status = status === 'open' ? '' : 'open'; });
+  if (staat.platen.some((p) => p.eruit)) chip('Uit de kast', status === 'eruit', () => { staat.zoek.status = status === 'eruit' ? '' : 'eruit'; });
+  if (staat.platen.some((p) => p.nietGezien)) chip('Niet gezien', status === 'weg', () => { staat.zoek.status = status === 'weg' ? '' : 'weg'; });
   const { genres, decennia } = facetten(staat.platen);
   if (decennia.length) chips.append(maak('span', 'scheiding'));
   for (const d of decennia) chip(`'${String(d).slice(2)}`, decennium === d, () => { staat.zoek.decennium = decennium === d ? null : d; });
@@ -907,8 +1069,25 @@ function renderCollectie() {
 // ---------- Favorieten ----------
 function renderFavorieten() {
   const favs = sorteer(staat.platen.filter((p) => p.favoriet), 'artiest');
-  $('#favorietenSub').textContent = favs.length ? `${favs.length} ${favs.length === 1 ? 'plaat' : 'platen'}` : '';
-  $('#favorietenLeeg').hidden = favs.length > 0;
+  const eruit = staat.platen.filter((p) => p.eruit).sort((a, b) => b.eruit - a.eruit);
+  const top = meestGedraaid(staat.platen);
+  $('#favorietenSub').textContent = '';
+  $('#favorietenLeeg').hidden = favs.length + eruit.length + top.length > 0;
+
+  $('#uitKast').hidden = !eruit.length;
+  $('#uitKast .inhoud').replaceChildren(lijstVan(eruit, {
+    rechts: (p) => vakNaam(p.vakId),
+    knop: (p) => {
+      const b = maak('button', 'rond terugknop');
+      b.innerHTML = icoon('terug');
+      b.setAttribute('aria-label', 'Terugzetten');
+      b.onclick = (e) => { e.stopPropagation(); vraagTerugzetten(p); };
+      return b;
+    },
+  }));
+  $('#topLijst').hidden = !top.length;
+  $('#topLijst .inhoud').replaceChildren(lijstVan(top, { rang: true, rechts: (p) => `${p.gedraaid}×` }));
+  $('#favorietenKop').hidden = !favs.length || !(eruit.length || top.length);
   $('#favorietenGrid').replaceChildren(...favs.map((p) => hoesKaart(p)));
 }
 
@@ -1037,24 +1216,29 @@ function renderKastScherm() {
 }
 
 // ---------- Scannen: eerst het vak, dan de foto ----------
-function openScan() {
+function kiesVak(titel, gemarkeerd, bijKeuze, uitleg = '') {
   const kast = opslag.kast;
+  $('#kiesTitel').textContent = titel;
+  $('#kiesSub').textContent = uitleg;
+  $('#kiesSub').hidden = !uitleg;
   const grid = $('#scanKast');
   grid.style.gridTemplateColumns = `repeat(${kast.kolommen}, 1fr)`;
   grid.replaceChildren(...alleVakken(kast).map((id) => {
     const b = maak('button');
-    if (id === staat.vak) b.classList.add('laatst');
+    if (id === gemarkeerd) b.classList.add('laatst');
     const n = platenInVak(staat.platen, id).length;
     b.append(vakNaam(id), maak('small', null, n ? `${n} platen` : 'leeg'));
     b.onclick = () => {
-      staat.scanVak = id;
-      // Meteen de foto kiezen: dat moet binnen deze tik gebeuren.
-      $('#scanInvoer').click();
       $('#scanDialoog').close();
+      bijKeuze(id);
     };
     return b;
   }));
   $('#scanDialoog').showModal();
+}
+
+function openScan() {
+  kiesVak('Welk vak scan je?', staat.vak, startScan, 'Kies het vak en dan een foto van de ruggen.');
 }
 
 // ---------- Kastmaat ----------
@@ -1190,8 +1374,8 @@ function start() {
     const bestand = e.target.files[0];
     e.target.value = '';
     if (!bestand || !staat.scanVak) return;
-    openVak(staat.scanVak);
-    fotoGekozen(bestand, staat.scanVak).catch((fout) => meld(fout.message ?? String(fout)));
+    if (!actief('vak') || staat.vak !== staat.scanVak) openVak(staat.scanVak);
+    fotoGekozen(bestand, staat.scanVak, staat.scanModus).catch((fout) => meld(fout.message ?? String(fout)));
   };
 
   // Vak
@@ -1201,7 +1385,10 @@ function start() {
     e.target.value = '';
     fotoGekozen(bestand, staat.vak).catch((fout) => meld(fout.message ?? String(fout)));
   };
-  $('#fotoInvoer').onchange = kiesFoto;
+  $('#fotoKnop').onclick = () => startScan(staat.vak);
+  $('#plaatsVoor').onclick = () => plaatsHier('voor');
+  $('#plaatsNa').onclick = () => plaatsHier('na');
+  $('#plaatsStop').onclick = stopPlaatsen;
   $('#fotoInvoerLeeg').onchange = kiesFoto;
   $('#hoesInvoer').onchange = async (e) => {
     const bestand = e.target.files[0];

@@ -20,8 +20,10 @@ export function alleVakken(kast) {
   return lijst;
 }
 
+// De platen die in het vak staan, op volgorde. Wat bij de laatste scan niet
+// meer gezien is, staat er niet (meer) in.
 export function platenInVak(platen, id) {
-  return platen.filter((p) => p.vakId === id).sort((a, b) => a.positie - b.positie);
+  return platen.filter((p) => p.vakId === id && !p.nietGezien).sort((a, b) => a.positie - b.positie);
 }
 
 export function volgendePositie(platen, id) {
@@ -49,4 +51,22 @@ export function verschuif(platen, plaat, richting) {
   plaat.positie = ander.positie;
   ander.positie = a;
   return [plaat, ander];
+}
+
+// Een plaat neerzetten in een vak, vóór of na een andere plaat (doelId), of
+// achteraan als er geen doel is. De oude plek op de foto klopt dan niet meer.
+// Geeft de platen terug die veranderd zijn.
+export function plaatsIn(platen, plaat, vakId, doelId, kant = 'na') {
+  const rij = platenInVak(platen, vakId).filter((p) => p.id !== plaat.id);
+  let i = doelId ? rij.findIndex((p) => p.id === doelId) : -1;
+  if (i < 0) i = rij.length;
+  else if (kant === 'na') i += 1;
+  rij.splice(i, 0, plaat);
+  plaat.vakId = vakId;
+  delete plaat.rugBox;
+  delete plaat.fotoId;
+  plaat.eruit = null;
+  plaat.nietGezien = false;
+  rij.forEach((p, n) => { p.positie = n; });
+  return rij;
 }
