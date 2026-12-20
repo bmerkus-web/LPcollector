@@ -8,8 +8,10 @@
 - **LP-5** Oude foto's opruimen en opslaggebruik tonen.
 - **LP-8** Artifact: foto's van ruggen bewaren (assets), zodat de uitsnede van de rug ook na herladen werkt.
 - **LP-9** Artifact: collectie exporteren naar de gewone app (en naar Discogs) en andersom.
+- **LP-10** Schuine ruggen als schuine vlakken tonen (x boven en onder vragen), in plaats van rechte banen.
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-11** (zelf) Test met echte foto's van twee vakken: ingezoomde, scrollbare fotokaart, vergrootglas bij te veel smalle onleesbare ruggen, posities op halve hoogte, liggende platen negeren, bredere uitsnede van de rug.
 - **LP-7** (zelf) Artifactversie om direct in Claude te testen: herkenning via Claude zelf (geen API-sleutel), collectie in de artifact-database, camera via de bestandskiezer. Geen Discogs (een artifact mag geen andere sites aanroepen).
 - **LP-0** Eerste versie: ruggen scannen per vak, twijfel/onleesbaar markeren, hoes fotograferen, Discogs-zoeken en -toevoegen, kast met zoeken en plekaanduiding.

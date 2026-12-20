@@ -5,7 +5,7 @@ import { alsArtifact } from './omgeving.js';
 import { naarJpeg, rugUitsnede } from './beeld.js';
 import { leesRuggen, leesHoes } from './herkenning.js';
 import { Discogs } from './discogs.js';
-import { verwerkRuggen, identificeer, kies, teSynchroniseren } from './scan.js';
+import { verwerkRuggen, identificeer, kies, teSynchroniseren, weergave } from './scan.js';
 import { STANDAARD_KAST, vakNaam, vakId, alleVakken, platenInVak, volgendePositie, plekInVak, verschuif } from './kast.js';
 import { zoek, facetten } from './zoeken.js';
 import { rangschik } from './match.js';
@@ -294,10 +294,17 @@ function voegFotoKaartToe(foto) {
   staat.sessieFotos.unshift(foto);
   const kaart = maak('div', 'fotokaart bezig');
   kaart.dataset.foto = foto.id;
+  const scroller = maak('div', 'scroller');
+  const binnen = maak('div', 'binnen');
   const img = maak('img');
   img.src = staat.fotoUrls.get(foto.id);
   img.alt = '';
-  kaart.append(img);
+  binnen.append(img);
+  scroller.append(binnen);
+  const dichterbij = maak('span', 'dichterbij');
+  dichterbij.innerHTML = icoon('dichterbij');
+  dichterbij.hidden = true;
+  kaart.append(scroller, dichterbij);
   $('#resultaten').prepend(kaart);
   return kaart;
 }
@@ -306,6 +313,20 @@ function tekenRuggen(foto) {
   const kaart = $(`.fotokaart[data-foto="${foto.id}"]`);
   if (!kaart) return;
   kaart.querySelectorAll('.rug').forEach((r) => r.remove());
+  const binnen = $('.binnen', kaart);
+  const scroller = $('.scroller', kaart);
+  const { zoom, teVer } = weergave(foto.ruggen ?? [], foto.breedte, scroller.clientWidth);
+  const eerder = binnen.style.width;
+  binnen.style.width = `${zoom * 100}%`;
+  $('.dichterbij', kaart).hidden = !teVer;
+  // Na inzoomen beginnen bij de eerste rug, op halve hoogte: daar staat de tekst.
+  if (zoom > 1 && eerder !== binnen.style.width) {
+    const eerste = foto.ruggen?.[0]?.x_links ?? 0;
+    requestAnimationFrame(() => {
+      scroller.scrollTop = (scroller.scrollHeight - scroller.clientHeight) / 2;
+      scroller.scrollLeft = Math.max(0, (eerste / foto.breedte) * binnen.clientWidth - 8);
+    });
+  }
   for (const r of foto.ruggen ?? []) {
     const p = staat.perId.get(r.plaatId);
     const knop = maak('button', 'rug');
@@ -315,7 +336,7 @@ function tekenRuggen(foto) {
     knop.style.width = `${((r.x_rechts - r.x_links) / foto.breedte) * 100}%`;
     knop.setAttribute('aria-label', p ? `${p.artiest} ${p.titel}` : r.tekst);
     if (p) knop.onclick = () => openPlaat(p);
-    kaart.append(knop);
+    binnen.append(knop);
   }
 }
 

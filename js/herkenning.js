@@ -70,6 +70,9 @@ For each spine:
 - catalogusnummer and label: if printed on the spine, else "".
 - jaar and genre: ${JAAR_GENRE}
 - leesbaarheid: "goed" when artist and title are clearly readable; "matig" when they are partly readable or you completed them from your knowledge of real releases; "onleesbaar" when the spine is worn, blank or too small to read.
+Records often lean, so the spines are slanted: measure x_links and x_rechts at the vertical middle of the image.
+Many spines show only a catalogue number and label: still list them, with leesbaarheid "matig" if artist and title are unclear.
+Ignore records lying flat, covers facing the camera and anything that is not a spine standing in the row.
 Skip a spine at the image edge unless more than half of it is visible. Never invent a title that is not supported by what is visible.`;
 }
 

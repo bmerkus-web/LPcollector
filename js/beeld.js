@@ -61,8 +61,10 @@ export function blobNaarBase64(blob) {
 export async function rugUitsnede(blob, box, fotoBreedte, fotoHoogte, maxHoogte = 360) {
   const bitmap = await createImageBitmap(blob);
   const rugBreedte = Math.max(box.x_rechts - box.x_links, 8);
-  const x0 = Math.max(0, box.x_links - rugBreedte * 3);
-  const x1 = Math.min(fotoBreedte, box.x_rechts + rugBreedte * 3);
+  // Genoeg ruimte rondom, ook bij smalle ruggen: minstens een kwart van de fotohoogte aan elke kant.
+  const marge = Math.max(rugBreedte * 3, fotoHoogte * 0.25);
+  const x0 = Math.max(0, box.x_links - marge);
+  const x1 = Math.min(fotoBreedte, box.x_rechts + marge);
   const schaal = Math.min(1, maxHoogte / fotoHoogte);
   const canvas = document.createElement('canvas');
   canvas.width = Math.round((x1 - x0) * schaal);
