@@ -28,6 +28,8 @@ const opslag = {
   set discogs(v) { localStorage.setItem('lp.discogs', v.trim()); },
   get auto() { return localStorage.getItem('lp.auto') !== '0'; },
   set auto(v) { localStorage.setItem('lp.auto', v ? '1' : '0'); },
+  get niveau() { return localStorage.getItem('lp.niveau') ?? 'gebalanceerd'; },
+  set niveau(v) { localStorage.setItem('lp.niveau', v); },
   get kast() { return { ...STANDAARD_KAST, ...JSON.parse(localStorage.getItem('lp.kast') ?? '{}') }; },
   set kast(v) { localStorage.setItem('lp.kast', JSON.stringify(v)); },
 };
@@ -218,7 +220,7 @@ async function verwerkRugFoto(jpeg, vak) {
   staat.bezig.set(vak, foto.id);
   verversOverzicht();
   // De herkenning start meteen; het inpassen in het vak gaat op volgorde.
-  const lezing = leesRuggen(opslag.claude, jpeg);
+  const lezing = leesRuggen(opslag.claude, jpeg, opslag.niveau);
   lezing.catch(() => {});
   keten = keten.then(async () => {
     try {
@@ -272,7 +274,7 @@ async function verwerkHoes(jpeg, plaatId) {
   plaat.status = 'bezig';
   await bewaarPlaten([plaat]);
   try {
-    const gelezen = await leesHoes(opslag.claude, jpeg);
+    const gelezen = await leesHoes(opslag.claude, jpeg, opslag.niveau);
     const vorigeId = plaat.discogsId;
     const vorigeInstance = plaat.discogsInstanceId;
     await identificeer(plaat, { ...gelezen, tekst: `${gelezen.artiest} ${gelezen.titel}`, leesbaarheid: gelezen.zekerheid === 'laag' ? 'matig' : 'goed' }, discogs());
@@ -786,6 +788,7 @@ function renderInstellingen() {
   $('#claudeSleutel').value = opslag.claude;
   $('#discogsToken').value = opslag.discogs;
   $('#autoDiscogs').checked = opslag.auto;
+  for (const r of document.querySelectorAll('input[name="niveau"]')) r.checked = r.value === opslag.niveau;
   $('#kastRijen').value = opslag.kast.rijen;
   $('#kastKolommen').value = opslag.kast.kolommen;
   renderStatistiek();
@@ -891,6 +894,9 @@ function start() {
 
   // Instellingen
   $('#claudeSleutel').onchange = (e) => { opslag.claude = e.target.value; };
+  for (const r of document.querySelectorAll('input[name="niveau"]')) {
+    r.onchange = () => { if (r.checked) opslag.niveau = r.value; };
+  }
   $('#discogsToken').onchange = (e) => { opslag.discogs = e.target.value; $('#discogsWie').textContent = ''; verversSyncTeller(); };
   $('#autoDiscogs').onchange = (e) => { opslag.auto = e.target.checked; if (e.target.checked) synchroniseer(); };
   $('#discogsTest').onclick = async () => {

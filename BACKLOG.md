@@ -1,6 +1,7 @@
 # Backlog
 
 ## Open
+- **LP-16** Herkenning per niveau vergelijken op dezelfde foto's (hoeveel ruggen goed, wat het kost), om het standaardniveau te kiezen.
 - **LP-1** (zelf) Doorlopend scannen: tijdens het langs de kast bewegen automatisch elke ~2 s een foto, met de bestaande overlapdetectie. (Het live camerabeeld is met LP-12 vervallen; zou terug moeten als aparte modus.)
 - **LP-2** De plek in de kast ook in een notitieveld van de Discogs-collectie zetten, als back-up van de locatie.
 - **LP-3** Bestaande Discogs-collectie inlezen, zodat scans aan bestaande exemplaren worden gekoppeld.
@@ -12,6 +13,7 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-15** (zelf) Goedkoper herkennen: keuze Zuinig (Haiku), Gebalanceerd (Sonnet, standaard) of Beste (Opus) in Instellingen.
 - **LP-14** (zelf) App online via GitHub Pages: https://bmerkus-web.github.io/LPcollector/ (met Discogs).
 - **LP-13** (zelf) Nieuw uiterlijk: bovenbalk met naam en knop Instellingen (tabbalk weg), alles gecentreerd, getekende houten kast met labels per vak, grote tellers herkend/niet herkend, knoppen met tekst, licht en donker thema, Instellingen als kaarten met uitleg over Discogs in de artifact.
 - **LP-12** (zelf) Eenvoudiger: kast als startscherm met per vak groen/oranje/rood en tellers; vak kiezen, foto kiezen, hele foto in één keer herkennen en meteen door de kaften bladeren (vegen, pijltjes, strook van het vak). Filter op niet herkend; hoes of zelf invullen vanaf de kaft; zoekresultaat opent het vak bij die kaft. Live camerabeeld vervallen.

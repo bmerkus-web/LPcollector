@@ -3,7 +3,13 @@
 // Als artifact gaat de vraag via Claude zelf (capaciteit "sample"): geen API-sleutel nodig.
 import { alsArtifact, capaciteit } from './omgeving.js';
 
-export const MODEL = 'claude-opus-5-5';
+// Hoe grondig (en duur) de herkenning is; te kiezen in Instellingen.
+// Alleen modellen met een terugval bij een weigering krijgen die mee.
+export const NIVEAUS = {
+  zuinig: { model: 'claude-haiku-5-5', effort: 'medium', terugval: false },
+  gebalanceerd: { model: 'claude-sonnet-5-5', effort: 'medium', terugval: true },
+  beste: { model: 'claude-opus-5-5', effort: 'medium', terugval: true },
+};
 const SDK_URL = 'https://esm.sh/@anthropic-ai/sdk@1.23.0';
 
 let laadSdk = () => import(SDK_URL);
@@ -106,19 +112,28 @@ async function vraagViaArtifact(beeld, tekst, schema) {
   }
 }
 
-async function vraag(apiSleutel, inhoud, schema) {
+// De parameters van één verzoek voor het gekozen niveau.
+export function verzoekVoor(niveau, inhoud, schema) {
+  const n = NIVEAUS[niveau] ?? NIVEAUS.beste;
+  const verzoek = {
+    model: n.model,
+    max_tokens: 16000,
+    output_config: { effort: n.effort, format: { type: 'json_schema', schema } },
+    messages: [{ role: 'user', content: inhoud }],
+  };
+  if (n.terugval) {
+    verzoek.betas = ['server-side-fallback-2026-07-01'];
+    verzoek.fallbacks = 'default';
+  }
+  return verzoek;
+}
+
+async function vraag(apiSleutel, inhoud, schema, niveau) {
   if (!apiSleutel) throw new Error('Geen Claude API-sleutel ingesteld');
   const { default: Anthropic } = await laadSdk();
   const client = new Anthropic({ apiKey: apiSleutel, dangerouslyAllowBrowser: true });
   try {
-    const antwoord = await client.beta.messages.create({
-      model: MODEL,
-      max_tokens: 16000,
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      output_config: { effort: 'medium', format: { type: 'json_schema', schema } },
-      messages: [{ role: 'user', content: inhoud }],
-    });
+    const antwoord = await client.beta.messages.create(verzoekVoor(niveau, inhoud, schema));
     return leesAntwoord(antwoord);
   } catch (fout) {
     if (Anthropic.AuthenticationError && fout instanceof Anthropic.AuthenticationError) {
@@ -136,11 +151,11 @@ function beeldBlok(base64) {
 }
 
 // Leest de ruggen op een foto (beeld: blob, base64, breedte, hoogte). Geeft ruggen van links naar rechts.
-export async function leesRuggen(apiSleutel, beeld) {
+export async function leesRuggen(apiSleutel, beeld, niveau = 'beste') {
   const tekst = ruggenPrompt(beeld.breedte, beeld.hoogte);
   const json = alsArtifact()
     ? await vraagViaArtifact(beeld, tekst, RUGGEN_SCHEMA)
-    : await vraag(apiSleutel, [beeldBlok(beeld.base64), { type: 'text', text: tekst }], RUGGEN_SCHEMA);
+    : await vraag(apiSleutel, [beeldBlok(beeld.base64), { type: 'text', text: tekst }], RUGGEN_SCHEMA, niveau);
   return schoonRuggen(json?.ruggen ?? [], beeld.breedte);
 }
 
@@ -155,7 +170,7 @@ export function schoonRuggen(ruggen, breedte) {
     .sort((p, q) => p.x_links - q.x_links);
 }
 
-export async function leesHoes(apiSleutel, beeld) {
+export async function leesHoes(apiSleutel, beeld, niveau = 'beste') {
   if (alsArtifact()) return vraagViaArtifact(beeld, HOES_PROMPT, HOES_SCHEMA);
-  return vraag(apiSleutel, [beeldBlok(beeld.base64), { type: 'text', text: HOES_PROMPT }], HOES_SCHEMA);
+  return vraag(apiSleutel, [beeldBlok(beeld.base64), { type: 'text', text: HOES_PROMPT }], HOES_SCHEMA, niveau);
 }
