@@ -1,12 +1,12 @@
 // De interface: collectie, platenkast, een vak met fotostrook en platenbak, favorieten, instellingen.
 import * as db from './db.js';
-import { kiesOpslag, bewaarFoto, haalFoto } from './opslag.js';
+import { kiesOpslag, bewaarFoto, haalFoto, vraagBlijvendeOpslag } from './opslag.js';
 import { alsArtifact } from './omgeving.js';
 import { naarJpeg, voorbereidStroken } from './beeld.js';
 import { leesRuggen, leesHoes } from './herkenning.js';
 import { Discogs, naarPlaat } from './discogs.js';
 import { verwerkRuggen, verwerkOpnieuw, identificeer, kies, teSynchroniseren, plakPlaten, buurNa } from './scan.js';
-import { STANDAARD_KAST, vakNaam, alleVakken, platenInVak, plekInVak, verschuif, plaatsIn } from './kast.js';
+import { kastVan, ruimOp, naamVan, voorstelNaam, nieuwVak, hernoemVak, zonderVak, verhuisVak, platenInVak, plekInVak, verschuif, plaatsIn } from './kast.js';
 import { zoek, facetten } from './zoeken.js';
 import { rangschik } from './match.js';
 import { telling, kaftenInVak, kaftKleur, plekOpFoto, sorteer, SORTERINGEN, draai, terugOpPlek, meestGedraaid } from './kaft.js';
@@ -32,8 +32,6 @@ const opslag = {
   set auto(v) { localStorage.setItem('lp.auto', v ? '1' : '0'); },
   get niveau() { return localStorage.getItem('lp.niveau') ?? 'gebalanceerd'; },
   set niveau(v) { localStorage.setItem('lp.niveau', v); },
-  get kast() { return { ...STANDAARD_KAST, ...JSON.parse(localStorage.getItem('lp.kast') ?? '{}') }; },
-  set kast(v) { localStorage.setItem('lp.kast', JSON.stringify(v)); },
 };
 
 const staat = {
@@ -59,7 +57,15 @@ const staat = {
   // Per vak de foto die nog herkend wordt.
   bezig: new Map(),
   hoesVoor: null,
+  // De vakken van de kast; pas na het laden te vertrouwen (geladen).
+  kast: { vakken: [] },
+  geladen: false,
+  // Platen die (nog) niet bewaard konden worden, per id.
+  onbewaard: new Map(),
 };
+
+const vakNaam = (id) => naamVan(staat.kast, id);
+const vakIds = () => staat.kast.vakken.map((v) => v.id);
 
 // Als artifact staan de platen in de artifact-database; dat is pas na het laden bekend.
 const opslagBron = kiesOpslag();
@@ -129,13 +135,61 @@ function neemOp(lijst) {
 
 async function bewaarPlaten(lijst) {
   neemOp(lijst);
-  const schoon = lijst.map((p) => JSON.parse(JSON.stringify(p)));
-  try {
-    await (await opslagBron).bewaarVeel(schoon);
-  } catch (e) {
-    meld(e.message ?? 'Opslaan mislukt');
-  }
+  for (const p of lijst) staat.onbewaard.set(p.id, p);
+  await probeerBewaren();
   verversOverzicht();
+}
+
+// Alles wat nog niet bewaard is, opnieuw proberen. Lukt het niet, dan blijft het
+// in de lijst; de knop "Niet bewaard" en een nieuwe poging over 20 s volgen.
+async function probeerBewaren() {
+  clearTimeout(probeerBewaren.timer);
+  const bron = await opslagBron;
+  const lijst = [...staat.onbewaard.values()];
+  let fout = null;
+  for (const p of lijst) {
+    try {
+      await bron.bewaarVeel([JSON.parse(JSON.stringify(p))]);
+      if (staat.onbewaard.get(p.id) === p) staat.onbewaard.delete(p.id);
+    } catch (e) {
+      fout = e;
+      break;
+    }
+  }
+  if (fout) {
+    if (!probeerBewaren.gemeld) meld(`Niet bewaard: ${fout.message ?? 'opslaan mislukt'}`);
+    probeerBewaren.gemeld = true;
+    probeerBewaren.timer = setTimeout(probeerBewaren, 20000);
+  } else {
+    probeerBewaren.gemeld = false;
+    if (bron.soort === 'lokaal' && lijst.length && !probeerBewaren.blijvend) {
+      probeerBewaren.blijvend = true;
+      vraagBlijvendeOpslag();
+    }
+  }
+  verversBewaard(bron);
+}
+
+function verversBewaard(bron) {
+  const knop = $('#nietBewaard');
+  knop.hidden = !(staat.onbewaard.size || bron?.tijdelijk || staat.laadFout);
+}
+
+async function bewaarKast(kast) {
+  if (!staat.geladen) {
+    meld('De collectie is nog niet geladen');
+    return false;
+  }
+  staat.kast = kast;
+  try {
+    await (await opslagBron).bewaarKast(kast);
+    return true;
+  } catch (e) {
+    meld(`Kast niet bewaard: ${e.message ?? 'opslaan mislukt'}`);
+    return false;
+  } finally {
+    verversOverzicht();
+  }
 }
 
 async function verwijderPlaten(lijst) {
@@ -292,7 +346,7 @@ function startScan(vak) {
     knop('opnieuw', 'Hele vak opnieuw', 'Verplaatste en weggehaalde platen bijwerken', 'opnieuw'),
     knop('camera', 'Foto erbij', 'Het volgende stuk van dit vak', 'erbij'),
   );
-  toonBlad(`Vak ${vakNaam(vak)}`, lijst);
+  toonBlad(`${vakNaam(vak)}`, lijst);
 }
 
 async function verwerkRugFoto(jpeg, vak, modus = 'erbij') {
@@ -430,7 +484,6 @@ function renderVak() {
   $('#telGoed').textContent = t.herkend;
   $('#telOpen').textContent = t.twijfel + t.onbekend;
   $('#filterOpen').classList.toggle('aan', staat.alleenOpen);
-  $('#vakLeeg').hidden = t.totaal === 0;
   $('#vakStand').classList.toggle('leeg', t.totaal === 0);
 
   const bezigFoto = staat.bezig.get(id);
@@ -737,7 +790,7 @@ async function draaiPlaat(p) {
 function vraagTerugzetten(p) {
   const lijst = maak('div', 'bewerklijst');
   lijst.append(
-    keuzeKnop('terug', 'Op zijn plek', `Vak ${vakNaam(p.vakId)}`, async () => {
+    keuzeKnop('terug', 'Op zijn plek', `${vakNaam(p.vakId)}`, async () => {
       terugOpPlek(p);
       geluid.goed();
       await bewaarPlaten([p]);
@@ -816,10 +869,8 @@ function naarPlaatInVak(id) {
 
 // ---------- Plaat-blad ----------
 function vakPlattegrond(vak) {
-  const kast = opslag.kast;
   const grid = maak('div', 'minikast');
-  grid.style.gridTemplateColumns = `repeat(${kast.kolommen}, 1fr)`;
-  for (const id of alleVakken(kast)) {
+  for (const id of vakIds()) {
     const i = maak('i');
     if (id === vak) i.className = 'hier';
     grid.append(i);
@@ -1094,15 +1145,13 @@ function renderFavorieten() {
 // ---------- Platenkast ----------
 // De kast als raster, met per vak een streepje per plaat in de kleur van zijn status.
 function renderKast({ treffers = null } = {}) {
-  const kast = opslag.kast;
   const grid = maak('div', 'kastgrid');
-  grid.style.gridTemplateColumns = `repeat(${kast.kolommen}, 1fr)`;
   if (treffers) grid.classList.add('zoekt');
-  for (const id of alleVakken(kast)) {
+  for (const id of vakIds()) {
     const vak = maak('button', 'vak');
     vak.dataset.vak = id;
     const inVak = platenInVak(staat.platen, id);
-    vak.setAttribute('aria-label', `Vak ${vakNaam(id)}, ${inVak.length} platen`);
+    vak.setAttribute('aria-label', `${vakNaam(id)}, ${inVak.length} platen`);
     vak.append(maak('span', 'naam', vakNaam(id)));
     if (!inVak.length) {
       const leeg = maak('span', 'leegteken');
@@ -1166,7 +1215,7 @@ function vakKaart(id) {
   kaart.append(foto, strook);
   const onder = maak('div', 'onder');
   const tekst = maak('div');
-  tekst.append(maak('h2', null, `Vak ${vakNaam(id)}`));
+  tekst.append(maak('h2', null, `${vakNaam(id)}`));
   const tel = maak('div', 'tel');
   tel.append(maak('span', null, `${t.totaal} platen`));
   const goed = maak('span');
@@ -1197,13 +1246,10 @@ function leegVakKaart(id) {
 }
 
 function renderKastScherm() {
-  const kast = opslag.kast;
-  const vakken = alleVakken(kast);
+  const vakken = vakIds();
   const t = telling(staat.platen);
-  $('#kastSub').textContent = `${vakken.length} vakken · ${t.totaal} platen`;
-  const grid = renderKast();
-  grid.id = 'kastKaart';
-  $('#kastKaart').replaceWith(grid);
+  $('#kastSub').textContent = staat.geladen ? `${vakken.length} ${vakken.length === 1 ? 'vak' : 'vakken'} · ${t.totaal} platen` : '';
+  $('#kastLeegKnop').hidden = !staat.geladen || vakken.length > 0;
   const kaarten = [];
   const leeg = [];
   for (const id of vakken) {
@@ -1216,14 +1262,20 @@ function renderKastScherm() {
 }
 
 // ---------- Scannen: eerst het vak, dan de foto ----------
-function kiesVak(titel, gemarkeerd, bijKeuze, uitleg = '') {
-  const kast = opslag.kast;
+function kiesVak(titel, gemarkeerd, bijKeuze, uitleg = '', zonder = null) {
   $('#kiesTitel').textContent = titel;
   $('#kiesSub').textContent = uitleg;
   $('#kiesSub').hidden = !uitleg;
   const grid = $('#scanKast');
-  grid.style.gridTemplateColumns = `repeat(${kast.kolommen}, 1fr)`;
-  grid.replaceChildren(...alleVakken(kast).map((id) => {
+  const nieuw = maak('button', 'nieuw');
+  nieuw.innerHTML = icoon('plus');
+  nieuw.append(maak('span', null, 'Nieuw vak'));
+  nieuw.onclick = async () => {
+    $('#scanDialoog').close();
+    const id = await maakVak();
+    if (id) bijKeuze(id);
+  };
+  grid.replaceChildren(...vakIds().filter((id) => id !== zonder).map((id) => {
     const b = maak('button');
     if (id === gemarkeerd) b.classList.add('laatst');
     const n = platenInVak(staat.platen, id).length;
@@ -1233,7 +1285,7 @@ function kiesVak(titel, gemarkeerd, bijKeuze, uitleg = '') {
       bijKeuze(id);
     };
     return b;
-  }));
+  }), nieuw);
   $('#scanDialoog').showModal();
 }
 
@@ -1241,14 +1293,79 @@ function openScan() {
   kiesVak('Welk vak scan je?', staat.vak, startScan, 'Kies het vak en dan een foto van de ruggen.');
 }
 
-// ---------- Kastmaat ----------
-function renderMaat() {
-  const kast = opslag.kast;
-  $('#maatRijen').textContent = kast.rijen;
-  $('#maatKolommen').textContent = kast.kolommen;
-  const voorbeeld = $('#maatVoorbeeld');
-  voorbeeld.style.gridTemplateColumns = `repeat(${kast.kolommen}, 1fr)`;
-  voorbeeld.replaceChildren(...alleVakken(kast).map(() => maak('i')));
+// ---------- Vakken: toevoegen, hernoemen, verwijderen ----------
+// Een naam vragen in een eigen venster (prompt() werkt niet in een artifact).
+function vraagNaam(titel, standaard) {
+  const dlg = $('#naamDialoog');
+  $('h2', dlg).textContent = titel;
+  const veld = $('input', dlg);
+  veld.value = standaard;
+  dlg.returnValue = '';
+  dlg.showModal();
+  veld.select();
+  return new Promise((ok) => {
+    dlg.onclose = () => ok(dlg.returnValue === 'ja' ? veld.value.trim() : null);
+  });
+}
+
+async function maakVak() {
+  const naam = await vraagNaam('Nieuw vak', voorstelNaam(staat.kast));
+  if (naam == null) return null;
+  const id = `v-${db.nieuwId()}`;
+  return (await bewaarKast(nieuwVak(staat.kast, id, naam))) ? id : null;
+}
+
+async function hernoemHuidigVak(id) {
+  const naam = await vraagNaam('Vak hernoemen', vakNaam(id));
+  if (!naam) return;
+  await bewaarKast(hernoemVak(staat.kast, id, naam));
+}
+
+async function verwijderVak(id) {
+  const alle = staat.platen.filter((p) => p.vakId === id);
+  const weg = async () => {
+    if (await bewaarKast(zonderVak(staat.kast, id))) {
+      toonScherm('kast');
+      meld(`${vakNaam(id)} verwijderd`, true);
+    }
+  };
+  if (!alle.length) {
+    if (await bevestig(`${vakNaam(id)} verwijderen?`)) await weg();
+    return;
+  }
+  const lijst = maak('div', 'bewerklijst');
+  lijst.append(
+    keuzeKnop('verplaats', 'Platen naar een ander vak', `${alle.length} ${alle.length === 1 ? 'plaat' : 'platen'}`, () => {
+      kiesVak('Naar welk vak?', null, async (doel) => {
+        const naam = vakNaam(id);
+        await bewaarPlaten(verhuisVak(staat.platen, id, doel));
+        if (await bewaarKast(zonderVak(staat.kast, id))) {
+          openVak(doel);
+          meld(`${naam} verwijderd`, true);
+        }
+      }, '', id);
+    }),
+    keuzeKnop('weg', 'Met platen verwijderen', '', async () => {
+      if (!(await bevestig(`${vakNaam(id)} en ${alle.length} ${alle.length === 1 ? 'plaat' : 'platen'} verwijderen?`))) return;
+      await verwijderPlaten(alle);
+      await weg();
+    }, 'gevaar'),
+  );
+  toonBlad(`${vakNaam(id)} verwijderen`, lijst);
+}
+
+function openVakMenu(id) {
+  const n = platenInVak(staat.platen, id).length;
+  const lijst = maak('div', 'bewerklijst');
+  lijst.append(keuzeKnop('pen', 'Hernoemen', '', () => hernoemHuidigVak(id)));
+  if (n) {
+    lijst.append(keuzeKnop('min', 'Leegmaken', `${n} ${n === 1 ? 'plaat' : 'platen'} verwijderen`, async () => {
+      if (!(await bevestig(`${vakNaam(id)} leegmaken?`))) return;
+      await verwijderPlaten(staat.platen.filter((p) => p.vakId === id));
+    }));
+  }
+  lijst.append(keuzeKnop('weg', 'Vak verwijderen', '', () => verwijderVak(id), 'gevaar'));
+  toonBlad(vakNaam(id), lijst);
 }
 
 // ---------- Instellingen ----------
@@ -1257,8 +1374,6 @@ function renderInstellingen() {
   $('#discogsToken').value = opslag.discogs;
   $('#autoDiscogs').checked = opslag.auto;
   for (const r of document.querySelectorAll('input[name="niveau"]')) r.checked = r.value === opslag.niveau;
-  $('#kastRijen').value = opslag.kast.rijen;
-  $('#kastKolommen').value = opslag.kast.kolommen;
   renderStatistiek();
 }
 
@@ -1273,7 +1388,7 @@ function renderStatistiek() {
 }
 
 function exporteer() {
-  const data = { versie: 1, kast: opslag.kast, platen: staat.platen };
+  const data = { versie: 2, kast: staat.kast, platen: staat.platen };
   const a = maak('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
   a.download = `lpcollector-${new Date().toISOString().slice(0, 10)}.json`;
@@ -1284,25 +1399,41 @@ async function importeer(bestand) {
   const data = JSON.parse(await bestand.text());
   if (!Array.isArray(data.platen)) throw new Error('Geen geldig bestand');
   if (!(await bevestig(`${data.platen.length} platen importeren? Bestaande platen met hetzelfde id worden overschreven.`))) return;
-  if (data.kast) opslag.kast = data.kast;
   await bewaarPlaten(data.platen);
+  // Vakken uit het bestand erbij; de namen uit het bestand gaan voor.
+  const erbij = kastVan(data.kast);
+  const namen = new Map(erbij.vakken.map((v) => [v.id, v.naam]));
+  const vakken = staat.kast.vakken.map((v) => ({ ...v, naam: namen.get(v.id) || v.naam }));
+  for (const v of erbij.vakken) if (!vakken.some((w) => w.id === v.id)) vakken.push(v);
+  await bewaarKast(ruimOp({ vakken }, staat.platen));
   renderInstellingen();
 }
 
 // ---------- Start ----------
 async function laadPlaten() {
+  const bron = await opslagBron;
   try {
-    const geladen = await (await opslagBron).alle();
+    const [opgeslagen, geladen] = await Promise.all([bron.haalKast(), bron.alle()]);
     for (const p of geladen) {
       // Een plaat die midden in het werk bleef hangen, krijgt een vraagteken.
       if (p.status === 'bezig') p.status = p.discogsId ? 'twijfel' : 'onbekend';
     }
     neemOp(geladen);
+    const kast = ruimOp(kastVan(opgeslagen), staat.platen);
+    staat.geladen = true;
+    staat.laadFout = false;
+    if (JSON.stringify(kast) !== JSON.stringify(opgeslagen)) await bewaarKast(kast);
+    else staat.kast = kast;
   } catch (e) {
-    meld(e.message ?? 'Collectie laden mislukt');
+    // Niet doen alsof de kast leeg is: opnieuw proberen, en tot dan niets aan de kast veranderen.
+    staat.laadFout = true;
+    meld(`Collectie niet geladen: ${e.message ?? 'onbekende fout'}`);
+    clearTimeout(laadPlaten.timer);
+    laadPlaten.timer = setTimeout(laadPlaten, 10000);
   }
+  verversBewaard(bron);
   verversOverzicht();
-  synchroniseer();
+  if (staat.geladen) synchroniseer();
 }
 
 async function leesFotoBestand(bestand) {
@@ -1358,16 +1489,11 @@ function start() {
   $('#alsLijst').setAttribute('aria-pressed', String(staat.weergave === 'lijst'));
 
   // Platenkast
-  $('#vakToevoegen').onclick = () => { renderMaat(); $('#maatDialoog').showModal(); };
-  for (const b of document.querySelectorAll('[data-maat]')) {
-    b.onclick = () => {
-      const kast = opslag.kast;
-      kast[b.dataset.maat] = Math.max(1, Math.min(12, kast[b.dataset.maat] + Number(b.dataset.stap)));
-      opslag.kast = kast;
-      renderMaat();
-      verversOverzicht();
-    };
-  }
+  $('#vakToevoegen').onclick = async () => {
+    const id = await maakVak();
+    if (id) openVak(id);
+  };
+  $('#kastLeegKnop').onclick = $('#vakToevoegen').onclick;
 
   // Scannen
   $('#scanInvoer').onchange = (e) => {
@@ -1409,10 +1535,7 @@ function start() {
     staat.bakSleutel = null;
     renderVak();
   };
-  $('#vakLeeg').onclick = async () => {
-    if (!(await bevestig(`Vak ${vakNaam(staat.vak)} leegmaken?`))) return;
-    await verwijderPlaten(platenInVak(staat.platen, staat.vak));
-  };
+  $('#vakMeer').onclick = () => openVakMenu(staat.vak);
   document.addEventListener('keydown', (e) => {
     if (!actief('vak') || document.querySelector('dialog[open]') || e.target.matches('input, textarea, select')) return;
     if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') bak.ga(bak.index - 1);
@@ -1438,14 +1561,6 @@ function start() {
       meld(e.message ?? 'Geen verbinding met Discogs');
     }
   };
-  const kastWijzig = () => {
-    const rijen = Math.max(1, Math.min(12, Number($('#kastRijen').value) || 1));
-    const kolommen = Math.max(1, Math.min(12, Number($('#kastKolommen').value) || 1));
-    opslag.kast = { rijen, kolommen };
-    verversOverzicht();
-  };
-  $('#kastRijen').onchange = kastWijzig;
-  $('#kastKolommen').onchange = kastWijzig;
   $('#syncNu').onclick = () => synchroniseer(true);
   $('#exporteer').onclick = exporteer;
   $('#importeer').onchange = (e) => importeer(e.target.files[0]).catch((fout) => meld(fout.message));
@@ -1454,6 +1569,17 @@ function start() {
     dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
     for (const s of dlg.querySelectorAll('.sluiten')) s.addEventListener('click', () => dlg.close());
   }
+
+  $('#nietBewaard').onclick = async () => {
+    const bron = await opslagBron;
+    if (bron.tijdelijk) meld('Niet ingelogd: platen worden niet bewaard. Exporteer ze via Instellingen.');
+    else if (staat.laadFout) laadPlaten();
+    else probeerBewaren();
+  };
+  // Waarschuwen bij weggaan of herladen terwijl er nog iets niet bewaard is.
+  addEventListener('beforeunload', (e) => {
+    if (staat.onbewaard.size) e.preventDefault();
+  });
 
   verversSyncTeller();
   verversDiscogsKnop();

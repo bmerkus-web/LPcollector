@@ -1,8 +1,8 @@
-// De platenkast: vakken in rijen en kolommen, platen op volgorde per vak.
+// De platenkast: een lijst vakken met een eigen naam, platen op volgorde per vak.
+// Vroeger was de kast een raster van rijen en kolommen; die vakken heten "B3" en
+// hebben een id als "2-1".
 
-export const STANDAARD_KAST = { rijen: 4, kolommen: 4 };
-
-// Kolommen zijn letters, rijen nummers (van boven naar beneden): "B3".
+// Oude rastervakken: kolommen zijn letters, rijen nummers (van boven naar beneden): "B3".
 export function vakNaam(vakId) {
   const [rij, kolom] = String(vakId).split('-').map(Number);
   return `${String.fromCharCode(65 + kolom)}${rij + 1}`;
@@ -18,6 +18,73 @@ export function alleVakken(kast) {
     for (let k = 0; k < kast.kolommen; k++) lijst.push(vakId(r, k));
   }
   return lijst;
+}
+
+// Een opgeslagen kast als lijst vakken. Een oud raster wordt een lijst met alle
+// vakken, met de vlag uitRaster zodat ruimOp de lege kan weglaten.
+export function kastVan(opgeslagen) {
+  if (Array.isArray(opgeslagen?.vakken)) {
+    return { vakken: opgeslagen.vakken.filter((v) => v?.id).map((v) => ({ id: String(v.id), naam: String(v.naam ?? '') })) };
+  }
+  if (opgeslagen?.rijen || opgeslagen?.kolommen) {
+    const raster = { rijen: opgeslagen.rijen ?? 4, kolommen: opgeslagen.kolommen ?? 4 };
+    return { vakken: alleVakken(raster).map((id) => ({ id, naam: vakNaam(id) })), uitRaster: true };
+  }
+  return { vakken: [] };
+}
+
+// De kast na het laden van de platen: elk vak waar een plaat in staat, bestaat.
+// Uit een oud raster blijven alleen de vakken met platen over.
+export function ruimOp(kast, platen) {
+  const gebruikt = new Set(platen.map((p) => p.vakId).filter(Boolean));
+  const vakken = kast.uitRaster ? kast.vakken.filter((v) => gebruikt.has(v.id)) : [...kast.vakken];
+  const bekend = new Set(vakken.map((v) => v.id));
+  for (const id of gebruikt) {
+    if (bekend.has(id)) continue;
+    vakken.push({ id, naam: /^\d+-\d+$/.test(id) ? vakNaam(id) : 'Vak' });
+    bekend.add(id);
+  }
+  return { vakken };
+}
+
+export function naamVan(kast, id) {
+  const vak = kast.vakken.find((v) => v.id === id);
+  if (vak?.naam) return vak.naam;
+  return /^\d+-\d+$/.test(String(id)) ? vakNaam(id) : 'Vak';
+}
+
+// Een voorstel voor de naam van een nieuw vak: "Vak 1", "Vak 2", …
+export function voorstelNaam(kast) {
+  const namen = new Set(kast.vakken.map((v) => v.naam.toLowerCase()));
+  let n = kast.vakken.length + 1;
+  while (namen.has(`vak ${n}`)) n++;
+  return `Vak ${n}`;
+}
+
+export function nieuwVak(kast, id, naam) {
+  return { vakken: [...kast.vakken, { id, naam: naam.trim() || voorstelNaam(kast) }] };
+}
+
+export function hernoemVak(kast, id, naam) {
+  const schoon = naam.trim();
+  if (!schoon) return kast;
+  return { vakken: kast.vakken.map((v) => (v.id === id ? { ...v, naam: schoon } : v)) };
+}
+
+export function zonderVak(kast, id) {
+  return { vakken: kast.vakken.filter((v) => v.id !== id) };
+}
+
+// Alle platen van een vak achteraan in een ander vak zetten, op hun volgorde.
+// Ook wat niet gezien was, verhuist mee. Geeft de veranderde platen terug.
+export function verhuisVak(platen, vanId, naarId) {
+  const mee = platen.filter((p) => p.vakId === vanId).sort((a, b) => a.positie - b.positie);
+  let positie = volgendePositie(platen, naarId);
+  for (const p of mee) {
+    p.vakId = naarId;
+    p.positie = positie++;
+  }
+  return mee;
 }
 
 // De platen die in het vak staan, op volgorde. Wat bij de laatste scan niet

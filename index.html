@@ -83,8 +83,10 @@
         <div><h1>Mijn platenkast</h1><p class="sub" id="kastSub"></p></div>
         <button id="vakToevoegen" class="knop hoofd"><svg><use href="#i-plus"/></svg><span>Vak toevoegen</span></button>
       </div>
-      <div id="kastKaart" class="kastgrid"></div>
       <div id="vakKaarten" class="vakkaarten"></div>
+      <button id="kastLeegKnop" class="leeg kastleeg" hidden>
+        <svg><use href="#i-kast"/></svg><b>Nog geen vakken</b><span>Voeg een vak toe en maak een foto van de ruggen</span>
+      </button>
     </section>
 
     <!-- Favorieten -->
@@ -101,9 +103,9 @@
     <section id="vak" class="scherm">
       <div class="vakkop">
         <button id="terug" class="rond licht" aria-label="Terug naar de platenkast"><svg><use href="#i-links"/></svg></button>
-        <div class="titel"><h1>Vak <span id="vakTitel"></span></h1><span class="sub" id="vakSub"></span></div>
+        <div class="titel"><h1 id="vakTitel"></h1><span class="sub" id="vakSub"></span></div>
         <button id="fotoKnop" class="knop hoofd foto"><svg><use href="#i-camera"/></svg><span>Foto</span></button>
-        <button id="vakLeeg" class="rond licht" aria-label="Vak leegmaken"><svg><use href="#i-weg"/></svg></button>
+        <button id="vakMeer" class="rond licht" aria-label="Vak hernoemen of verwijderen"><svg><use href="#i-meer"/></svg></button>
       </div>
       <div id="panorama" class="panorama" hidden></div>
       <div class="vakstand" id="vakStand">
@@ -126,14 +128,6 @@
     <section id="instellingen" class="scherm">
       <div class="kopregel"><h1>Instellingen</h1></div>
 
-      <div class="kaart">
-        <h2>Platenkast</h2>
-        <p class="sub">Vakken heten A1, B1, … (kolom = letter, rij = nummer, van boven).</p>
-        <div class="rij">
-          <label class="veld">Rijen <input type="number" id="kastRijen" min="1" max="12" inputmode="numeric"></label>
-          <label class="veld">Kolommen <input type="number" id="kastKolommen" min="1" max="12" inputmode="numeric"></label>
-        </div>
-      </div>
 
       <div class="kaart alleen-app">
         <h2>Claude</h2>
@@ -199,16 +193,12 @@
     <button id="plaatsNa" class="knop hoofd">Erna</button>
     <button id="plaatsStop" class="rond licht" aria-label="Stoppen"><svg><use href="#i-sluit"/></svg></button>
   </div>
-  <dialog id="maatDialoog" class="blad">
-    <div class="inhoud">
-      <button class="sluiten" aria-label="Sluiten"><svg><use href="#i-sluit"/></svg></button>
-      <h2>Vakken in je kast</h2>
-      <div class="stappers">
-        <div><span>Rijen</span><button data-maat="rijen" data-stap="-1" class="rond licht" aria-label="Rij minder"><svg><use href="#i-min"/></svg></button><b id="maatRijen"></b><button data-maat="rijen" data-stap="1" class="rond licht" aria-label="Rij erbij"><svg><use href="#i-plus"/></svg></button></div>
-        <div><span>Kolommen</span><button data-maat="kolommen" data-stap="-1" class="rond licht" aria-label="Kolom minder"><svg><use href="#i-min"/></svg></button><b id="maatKolommen"></b><button data-maat="kolommen" data-stap="1" class="rond licht" aria-label="Kolom erbij"><svg><use href="#i-plus"/></svg></button></div>
-      </div>
-      <div id="maatVoorbeeld" class="kiesvak klein"></div>
-    </div>
+  <dialog id="naamDialoog" class="blad">
+    <form method="dialog" class="inhoud">
+      <h2></h2>
+      <input type="text" class="naamveld" maxlength="40" autocomplete="off" enterkeyhint="done" aria-label="Naam">
+      <div class="knoppen"><button value="ja" class="knop hoofd">Bewaar</button><button value="nee" class="knop" formnovalidate>Annuleer</button></div>
+    </form>
   </dialog>
 
   <dialog id="plaatDialoog" class="blad"><div class="inhoud"></div></dialog>
@@ -220,6 +210,7 @@
     </form>
   </dialog>
   <div id="melding" hidden></div>
+  <button id="nietBewaard" class="pilknop waarschuw" hidden><span class="stip"></span>Niet bewaard</button>
 
   <script type="module" src="js/app.js"></script>
 </body>
