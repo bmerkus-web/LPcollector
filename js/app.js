@@ -613,6 +613,8 @@ async function verwerkHoes(jpeg, plaatId) {
   plaat.hoesFotoId = foto.id;
   plaat.status = 'bezig';
   await bewaarPlaten([plaat]);
+  // Meteen de nieuwe hoes en de bezig-band tonen, ook als het venster open staat.
+  if ($('#plaatDialoog').open) openPlaat(plaat);
   try {
     const gelezen = await leesHoes(sleutels(), jpeg, opslag.niveau);
     const vorigeId = plaat.discogsId;
