@@ -20,7 +20,11 @@ Web-app voor de telefoon om een platencollectie te catalogiseren:
 5. **Draaien en verplaatsen** – *Draaien* haalt een plaat "uit de kast"; *Terugzetten* zet hem op zijn plek
    of ergens anders. Via ⋯ kun je een plaat ook verplaatsen, samenvoegen met een buur of verwijderen.
 6. **Favorieten** – tik op het hartje. Hier staan ook de platen die uit de kast zijn en de meest gedraaide.
-7. **Discogs** – herkende platen gaan automatisch naar je Discogs-collectie (map "Uncategorized").
+7. **Discogs** – herkende platen gaan automatisch naar je Discogs-collectie (map "Uncategorized"). Staat de plaat
+   er al in, ook als andere persing van hetzelfde album, dan gebruikt de app dat exemplaar met zijn sterren en
+   notitie, en voegt niets dubbel toe.
+8. **Plaat** – tik op Details voor sterren, een opmerking, de vakfoto, gegevens, nummers en iets over de artiest.
+   Sterren en opmerking gaan ook naar Discogs. Tik op de hoes om een andere versie te kiezen.
 
 ## Instellen
 - **Claude API-sleutel**: maak er een aan in de Claude Console (console.anthropic.com → API keys).

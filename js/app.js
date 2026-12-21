@@ -4,8 +4,8 @@ import { kiesOpslag, bewaarFoto, haalFoto, vraagBlijvendeOpslag } from './opslag
 import { alsArtifact } from './omgeving.js';
 import { naarJpeg, voorbereidStroken } from './beeld.js';
 import { leesRuggen, leesHoes } from './herkenning.js';
-import { Discogs, naarPlaat } from './discogs.js';
-import { verwerkRuggen, verwerkOpnieuw, identificeer, kies, teSynchroniseren, plakPlaten, buurNa } from './scan.js';
+import { Discogs, naarPlaat, vindInCollectie, gewoneTekst } from './discogs.js';
+import { verwerkRuggen, verwerkOpnieuw, identificeer, kies, teSynchroniseren, plakPlaten, buurNa, neemOver, koppelExemplaar } from './scan.js';
 import { kastVan, ruimOp, naamVan, voorstelNaam, nieuwVak, hernoemVak, zonderVak, verhuisVak, platenInVak, plekInVak, verschuif, plaatsIn } from './kast.js';
 import { zoek, facetten } from './zoeken.js';
 import { rangschik } from './match.js';
@@ -219,16 +219,58 @@ async function fotoUrl(fotoId) {
 
 // ---------- Discogs-synchronisatie ----------
 let syncBezig = false;
+let collectieCache = null;
+
+// De eigen Discogs-collectie, hooguit elke 10 minuten opnieuw opgehaald.
+async function eigenCollectie(d, vers = false) {
+  if (!vers && collectieCache && Date.now() - collectieCache.tijd < 10 * 60000) return collectieCache.lijst;
+  collectieCache = { tijd: Date.now(), lijst: await d.collectie() };
+  return collectieCache.lijst;
+}
+
+// Herkende platen in de Discogs-collectie zetten. Staat een plaat er al in (ook als
+// andere persing van hetzelfde album), dan wordt dat exemplaar gebruikt, met zijn
+// beoordeling en notitie. Daarna gaan eigen beoordelingen en notities naar Discogs.
 async function synchroniseer(handmatig = false) {
   const d = discogs();
   if (!d || syncBezig || (!opslag.auto && !handmatig)) return;
   syncBezig = true;
   try {
-    for (const p of teSynchroniseren(staat.platen)) {
+    const toevoegen = teSynchroniseren(staat.platen);
+    let collectie = null;
+    if (toevoegen.length || !synchroniseer.gelezen || handmatig) {
       try {
-        const r = await d.voegToe(p.discogsId);
-        p.discogsInstanceId = r.instanceId;
-        p.discogsDoorApp = r.nieuw;
+        collectie = await eigenCollectie(d, handmatig);
+        synchroniseer.gelezen = true;
+      } catch (e) {
+        meld(e.message);
+        if (/token/i.test(e.message)) return;
+      }
+    }
+    if (collectie) {
+      const perExemplaar = new Map(collectie.map((e) => [e.instanceId, e]));
+      const anders = staat.platen.filter((p) => {
+        const ex = p.discogsInstanceId && perExemplaar.get(p.discogsInstanceId);
+        return ex && neemOver(p, ex);
+      });
+      if (anders.length) await bewaarPlaten(anders);
+    }
+    const bezet = new Set(staat.platen.map((p) => p.discogsInstanceId).filter(Boolean));
+    for (const p of toevoegen) {
+      try {
+        const ex = collectie && vindInCollectie(collectie, p, bezet);
+        if (ex) {
+          koppelExemplaar(p, ex);
+        } else {
+          const r = await d.voegToe(p.discogsId);
+          p.discogsInstanceId = r.instanceId;
+          p.discogsMapId = r.mapId;
+          p.discogsDoorApp = r.nieuw;
+          collectie?.push({ instanceId: r.instanceId, releaseId: p.discogsId, masterId: p.masterId ?? null, mapId: r.mapId, rating: 0, notitie: '' });
+          // Een beoordeling of notitie die de plaat al had, gaat mee.
+          if (p.rating || p.notitie) p.discogsTeSturen = { rating: !!p.rating, notitie: !!p.notitie };
+        }
+        bezet.add(p.discogsInstanceId);
         delete p.discogsFout;
       } catch (e) {
         p.discogsFout = e.message;
@@ -241,6 +283,61 @@ async function synchroniseer(handmatig = false) {
     syncBezig = false;
     verversSyncTeller();
   }
+  await stuurWijzigingen();
+}
+
+// Beoordelingen en notities die nog naar Discogs moeten.
+let stuurBezig = false;
+async function stuurWijzigingen() {
+  const d = discogs();
+  if (!d || stuurBezig) return;
+  stuurBezig = true;
+  try {
+    // Wat tijdens het versturen nog gewijzigd is, gaat in een volgende ronde mee.
+    let fout = false;
+    for (let ronde = 0; ronde < 5 && !fout; ronde++) {
+      const lijst = staat.platen.filter((x) => x.discogsTeSturen && x.discogsInstanceId);
+      if (!lijst.length) break;
+      for (const p of lijst) {
+        try {
+          if (p.discogsMapId == null) {
+            const ex = (await d.inCollectie(p.discogsId)).find((r) => r.instance_id === p.discogsInstanceId);
+            if (!ex) {
+              delete p.discogsTeSturen;
+              await bewaarPlaten([p]);
+              continue;
+            }
+            p.discogsMapId = ex.folder_id;
+          }
+          const exemplaar = { mapId: p.discogsMapId, releaseId: p.discogsId, instanceId: p.discogsInstanceId };
+          const wat = p.discogsTeSturen;
+          if (wat.rating) await d.zetBeoordeling(exemplaar, p.rating ?? 0);
+          if (wat.notitie) await d.zetNotitie(exemplaar, p.notitie ?? '');
+          if (p.discogsTeSturen === wat) delete p.discogsTeSturen;
+          const c = collectieCache?.lijst.find((e) => e.instanceId === p.discogsInstanceId);
+          if (c) Object.assign(c, { rating: p.rating ?? 0, notitie: p.notitie ?? '' });
+          await bewaarPlaten([p]);
+        } catch (e) {
+          meld(e.message);
+          fout = true;
+          break;
+        }
+      }
+    }
+  } finally {
+    stuurBezig = false;
+  }
+}
+
+// Een beoordeling of notitie wijzigen: eerst op de telefoon, dan naar Discogs.
+async function wijzigBeoordeling(plaat, velden) {
+  const wat = { ...(plaat.discogsTeSturen ?? {}) };
+  if ('rating' in velden) wat.rating = true;
+  if ('notitie' in velden) wat.notitie = true;
+  Object.assign(plaat, velden);
+  plaat.discogsTeSturen = wat;
+  await bewaarPlaten([plaat]);
+  stuurWijzigingen();
 }
 
 function verversSyncTeller() {
@@ -668,6 +765,7 @@ function renderPlekKaart(p, i, aantal) {
   const boven = maak('div', 'boven');
   boven.append(maak('span', `stip ${p.status}`), maak('span', null, `Plek ${index + 1} van ${totaal} · ${p.eruit ? 'Uit de kast' : STATUS_TEKST[p.status] ?? ''}`));
   if (p.gedraaid) boven.append(maak('span', null, `· ${p.gedraaid}× gedraaid`));
+  if (p.rating) boven.append(maak('span', 'sterklein', `· ${'★'.repeat(p.rating)}`));
   if (staat.alleenOpen) boven.append(maak('span', null, `· ${i + 1}/${aantal} open`));
 
   const hoofd = maak('div', 'hoofd');
@@ -922,6 +1020,107 @@ async function vulVakFoto(doos, plaat) {
   doos.scrollLeft = Math.max(0, midden - doos.clientWidth / 2);
 }
 
+// Sterren (tik dezelfde ster nog eens om te wissen) en een korte opmerking.
+function beoordelingBlok(plaat) {
+  const blok = maak('div', 'beoordeling');
+  const rij = maak('div', 'sterren');
+  rij.setAttribute('role', 'group');
+  rij.setAttribute('aria-label', 'Beoordeling');
+  const toon = () => {
+    for (const [i, b] of [...rij.children].entries()) {
+      b.classList.toggle('aan', i < (plaat.rating ?? 0));
+      b.setAttribute('aria-pressed', String(i + 1 === plaat.rating));
+    }
+  };
+  for (let n = 1; n <= 5; n++) {
+    const b = maak('button', 'ster', '★');
+    b.setAttribute('aria-label', `${n} ${n === 1 ? 'ster' : 'sterren'}`);
+    b.onclick = async () => {
+      const nieuw = plaat.rating === n ? 0 : n;
+      geluid.goed?.();
+      await wijzigBeoordeling(plaat, { rating: nieuw });
+      toon();
+    };
+    rij.append(b);
+  }
+  toon();
+  const notitie = maak('textarea', 'notitie');
+  notitie.rows = 1;
+  notitie.maxLength = 500;
+  notitie.placeholder = 'Opmerking';
+  notitie.value = plaat.notitie ?? '';
+  const groei = () => {
+    notitie.style.height = 'auto';
+    notitie.style.height = `${notitie.scrollHeight}px`;
+  };
+  notitie.oninput = groei;
+  requestAnimationFrame(groei);
+  notitie.onchange = () => {
+    const tekst = notitie.value.trim();
+    if (tekst !== (plaat.notitie ?? '')) wijzigBeoordeling(plaat, { notitie: tekst });
+  };
+  blok.append(rij, notitie);
+  return blok;
+}
+
+// Meer over de plaat en de artiest, uit Discogs (alleen in het geheugen bewaard).
+const infoCache = new Map();
+function haalInfo(sleutel, ophalen) {
+  if (!infoCache.has(sleutel)) infoCache.set(sleutel, ophalen().catch((e) => { infoCache.delete(sleutel); throw e; }));
+  return infoCache.get(sleutel);
+}
+
+async function vulInfo(doos, plaat) {
+  const d = discogs();
+  if (!d || !plaat.discogsId || (plaat.status !== 'herkend' && plaat.status !== 'twijfel')) return;
+  let r;
+  try {
+    r = await haalInfo(`r${plaat.discogsId}`, () => d.release(plaat.discogsId));
+  } catch {
+    return;
+  }
+  const regels = maak('dl', 'feiten');
+  const feit = (naam, waarde) => {
+    if (!waarde) return;
+    regels.append(maak('dt', null, naam), maak('dd', null, String(waarde)));
+  };
+  feit('Uitgebracht', r.released_formatted || r.released || r.year);
+  feit('Land', r.country);
+  feit('Label', (r.labels ?? []).map((l) => [l.name.replace(/ \(\d+\)$/, ''), l.catno].filter(Boolean).join(' – ')).join(', '));
+  feit('Formaat', (r.formats ?? []).map((f) => [f.qty > 1 ? `${f.qty}×` : '', f.name, ...(f.descriptions ?? [])].filter(Boolean).join(' ')).join(', '));
+  feit('Stijl', [...(r.genres ?? []), ...(r.styles ?? [])].join(', '));
+  const gem = r.community?.rating;
+  if (gem?.count) feit('Op Discogs', `★ ${gem.average.toFixed(1)} (${gem.count}) · ${r.community.have ?? 0} hebben hem`);
+  if (regels.children.length) doos.append(regels);
+
+  const nummers = (r.tracklist ?? []).filter((t) => (t.type_ ?? 'track') === 'track');
+  if (nummers.length) {
+    doos.append(maak('h4', null, 'Nummers'));
+    const lijst = maak('ol', 'nummers');
+    for (const t of nummers) {
+      const li = maak('li');
+      li.append(maak('span', 'pos', t.position || ''), maak('span', 'tit', t.title || ''), maak('span', 'duur', t.duration || ''));
+      lijst.append(li);
+    }
+    doos.append(lijst);
+  }
+
+  const artiest = (r.artists ?? []).find((a) => a.id && !/^various$/i.test(a.name));
+  if (!artiest) return;
+  let a;
+  try {
+    a = await haalInfo(`a${artiest.id}`, () => d.artiest(artiest.id));
+  } catch {
+    return;
+  }
+  const profiel = gewoneTekst(a.profile);
+  if (!profiel) return;
+  doos.append(maak('h4', null, String(a.name ?? artiest.name).replace(/ \(\d+\)$/, '')));
+  const p = maak('p', 'profiel kort', profiel);
+  p.onclick = () => p.classList.toggle('kort');
+  doos.append(p);
+}
+
 async function openPlaat(plaat) {
   const dlg = $('#plaatDialoog');
   const el = $('.inhoud', dlg);
@@ -934,6 +1133,15 @@ async function openPlaat(plaat) {
   const kop = maak('div', 'kop');
   const hoes = maak('img', 'grotehoes');
   hoes.alt = '';
+  // Een tik op de hoes: een andere versie kiezen of zelf zoeken.
+  const hoesKnopKop = maak('button', 'hoesknop');
+  hoesKnopKop.setAttribute('aria-label', 'Andere versie kiezen');
+  hoesKnopKop.append(hoes);
+  if (plaat.status !== 'bezig') {
+    const label = maak('span', 'versielabel');
+    label.innerHTML = icoon('opnieuw');
+    hoesKnopKop.append(label);
+  }
   if (plaat.hoes) hoes.src = plaat.hoes;
   else if (plaat.hoesFotoId) fotoUrl(plaat.hoesFotoId).then((u) => { if (u) hoes.src = u; });
   const tekst = maak('div');
@@ -945,16 +1153,29 @@ async function openPlaat(plaat) {
   const waar = maak('div', 'waar');
   waar.append(vakPlattegrond(plaat.vakId));
   const info = maak('div', 'plekinfo');
-  info.innerHTML = `<b>${vakNaam(plaat.vakId)}</b>${plaat.nietGezien ? 'niet gezien bij de laatste scan' : plaat.eruit ? 'uit de kast' : `${index + 1} / ${totaal}`}${plaat.gedraaid ? ` · ${plaat.gedraaid}× gedraaid` : ''}`;
+  info.append(maak('b', null, vakNaam(plaat.vakId)), `${plaat.nietGezien ? 'niet gezien bij de laatste scan' : plaat.eruit ? 'uit de kast' : `${index + 1} / ${totaal}`}${plaat.gedraaid ? ` · ${plaat.gedraaid}× gedraaid` : ''}`);
   waar.append(info);
   tekst.append(waar);
-  kop.append(hoes, tekst);
+  kop.append(hoesKnopKop, tekst);
   el.append(kop);
+  if (plaat.status !== 'bezig') el.append(beoordelingBlok(plaat));
   el.append(maak('div', `status-band ${plaat.status}`));
+  // Versies: meteen open bij twijfel of onbekend, anders achter de hoes.
+  const versies = maak('div', 'versies');
+  versies.hidden = plaat.status === 'herkend' || plaat.status === 'bezig';
+  hoesKnopKop.onclick = () => {
+    if (plaat.status === 'bezig') return;
+    versies.hidden = !versies.hidden;
+    if (!versies.hidden) versies.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
+  el.append(versies);
   const vakFoto = maak('div', 'vakfoto');
   vakFoto.hidden = true;
   el.append(vakFoto);
   vulVakFoto(vakFoto, plaat);
+  const meer = maak('div', 'plaatinfo');
+  el.append(meer);
+  vulInfo(meer, plaat);
 
   // Kandidaten bij twijfel (of om een andere te kiezen)
   if (plaat.kandidaten?.length) {
@@ -970,9 +1191,15 @@ async function openPlaat(plaat) {
       b.onclick = async () => {
         const vorigeId = plaat.discogsId;
         const vorigeInstance = plaat.discogsInstanceId;
+        const vorigeMap = plaat.discogsMapId;
         kies(plaat, k);
-        if (vorigeId && vorigeId !== k.discogsId) ruimOudOp(plaat, vorigeId, vorigeInstance);
-        else if (vorigeId === k.discogsId) plaat.discogsInstanceId = vorigeInstance;
+        if (vorigeId && vorigeId !== k.discogsId) {
+          ruimOudOp(plaat, vorigeId, vorigeInstance);
+          if (plaat.rating || plaat.notitie) plaat.discogsTeSturen = { rating: !!plaat.rating, notitie: !!plaat.notitie };
+        } else if (vorigeId === k.discogsId) {
+          plaat.discogsInstanceId = vorigeInstance;
+          plaat.discogsMapId = vorigeMap;
+        }
         geluid.goed();
         dlg.close();
         await bewaarPlaten([plaat]);
@@ -980,7 +1207,7 @@ async function openPlaat(plaat) {
       };
       grid.append(b);
     }
-    el.append(grid);
+    versies.append(grid);
   }
 
   // Zonder Discogs: zelf artiest, titel en jaar invullen.
@@ -1008,7 +1235,7 @@ async function openPlaat(plaat) {
       dlg.close();
       await bewaarPlaten([plaat]);
     };
-    el.append(vorm);
+    versies.append(vorm);
   }
 
   // Zelf zoeken in Discogs
@@ -1032,7 +1259,7 @@ async function openPlaat(plaat) {
         meld(fout.message);
       }
     };
-    el.append(vorm);
+    versies.append(vorm);
   }
 
   const knoppen = maak('div', 'knoppen');

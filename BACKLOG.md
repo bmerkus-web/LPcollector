@@ -1,6 +1,7 @@
 # Backlog
 
 ## Open
+- **LP-32** Sterren of notitie later in Discogs gewijzigd: de app neemt die niet over zolang hij er zelf al een heeft.
 - **LP-24** Twee exemplaren van dezelfde plaat: bij opnieuw scannen kan de tweede nu als "verhuisd" worden gezien.
 - **LP-18** Herkenning per strook testen met een echte API-sleutel op vak 1 en vak 2: hoeveel ruggen goed gelezen, per niveau (samen met LP-16).
 - **LP-19** Gebogen ruggen (platen die in een waaier staan): randen in twee stukken zoeken (boven en onder) in plaats van één rechte schuine lijn.
@@ -16,6 +17,8 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-30** (zelf) Sterren en een opmerking per plaat, ook naar Discogs. Bij het koppelen haalt de app je hele Discogs-collectie op: een plaat die er al in staat (ook een andere persing van hetzelfde album) gebruikt dat exemplaar met de bestaande sterren en notitie. Het plaatblad toont gegevens, nummers en het profiel van de artiest; de versies zitten achter een tik op de hoes. Sorteren op beoordeling.
+- **LP-31** (zelf) Vak: bak dichter onder de foto, de hoes groter (opzij), en subtielere schaduw en vervaging rond de kaart eronder.
 - **LP-29** (zelf) Opzij bladeren: lagere rij, de voorste hoes komt naar voren en is groter. In het plaatblad staat de foto van het vak over de hele hoogte van de platen, met de rug omlijnd (schuifbaar als de foto breder is dan het scherm).
 - **LP-28** (zelf) Het vak past zonder scrollen: de fotostrook is lager op een kort scherm en de bak past zich aan. Bladeren door de bak omlaag of opzij, te kiezen met de knop naast de tellers (wordt onthouden); in de gekozen richting hoef je niet meer precies te slepen.
 - **LP-27** (zelf) Op de website leek de collectie na verversen weg. Oorzaak: vlak na een update combineerde de browser de nieuwe pagina met een oude app.js uit zijn cache (GitHub Pages bewaart bestanden 10 minuten); de app crashte bij het starten en de kast leek leeg. De platen bleven bewaard. Nu vraagt de servicewerker altijd naar de nieuwste versie, en start de app toch niet, dan haalt de pagina eenmalig alles vers op en herlaadt.

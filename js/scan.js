@@ -57,8 +57,44 @@ export function kies(plaat, kandidaat) {
   const { score, ...velden } = kandidaat;
   Object.assign(plaat, velden);
   plaat.status = 'herkend';
-  plaat.kandidaten = [];
+  // De kandidaten blijven: via de hoes kun je later nog een andere versie kiezen.
   plaat.discogsInstanceId = null;
+  delete plaat.discogsMapId;
+  return plaat;
+}
+
+// Bestaande beoordeling en notitie uit Discogs gebruiken, zolang de app er zelf
+// nog geen heeft. Geeft true als er iets veranderde.
+export function neemOver(plaat, ex) {
+  let anders = false;
+  if (plaat.rating == null && ex.rating) {
+    plaat.rating = ex.rating;
+    anders = true;
+  }
+  if (plaat.notitie == null && ex.notitie) {
+    plaat.notitie = ex.notitie;
+    anders = true;
+  }
+  if (ex.mapId != null && plaat.discogsMapId !== ex.mapId) {
+    plaat.discogsMapId = ex.mapId;
+    anders = true;
+  }
+  return anders;
+}
+
+// Een herkende plaat koppelen aan een exemplaar dat al in de eigen collectie staat.
+// Is dat een andere persing van hetzelfde album, dan wordt het die persing.
+export function koppelExemplaar(plaat, ex) {
+  if (ex.releaseId !== plaat.discogsId) {
+    plaat.discogsId = ex.releaseId;
+    if (ex.masterId) plaat.masterId = ex.masterId;
+    for (const veld of ['jaar', 'label', 'catno', 'hoes']) if (ex[veld]) plaat[veld] = ex[veld];
+    plaat.discogsUrl = `https://www.discogs.com/release/${ex.releaseId}`;
+  }
+  plaat.discogsInstanceId = ex.instanceId;
+  plaat.discogsDoorApp = false;
+  delete plaat.discogsFout;
+  neemOver(plaat, ex);
   return plaat;
 }
 

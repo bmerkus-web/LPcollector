@@ -9,7 +9,7 @@ const PX_PER_KAFT = { y: 70, x: 90 };
 // de voorste zwaait naar links weg.
 function opzijStand(s) {
   // De voorste komt dichter naar je toe (groter), de rest staat vlak erachter.
-  const VOORUIT = 110;
+  const VOORUIT = 60;
   const voor = s.draai < 4;
   if (voor) {
     const slag = Math.min(1, (4 - s.draai) / 82);
