@@ -1951,7 +1951,7 @@ function exporteer() {
   const data = { versie: 2, kast: staat.kast, platen: staat.platen };
   const a = maak('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
-  a.download = `lpcollector-${new Date().toISOString().slice(0, 10)}.json`;
+  a.download = `groef-${new Date().toISOString().slice(0, 10)}.json`;
   a.click();
 }
 
