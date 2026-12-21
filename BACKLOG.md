@@ -1,6 +1,7 @@
 # Backlog
 
 ## Open
+- **LP-47** (zelf) Rugbeeld als vingerafdruk bij de koppeling van ruggen aan bekende platen (naast tekst, volgorde en plek). Proef gedaan op drie foto's van één vak: bruikbaar als aanvullend bewijs, niet als enige. Besluit over bouwen volgt.
 - **LP-40** OpenAI alleen getest met een nagebootste API: controleren met een echte sleutel en de herkenning per model vergelijken (samen met LP-16).
 - **LP-32** Sterren of notitie later in Discogs gewijzigd: de app neemt die niet over zolang hij er zelf al een heeft.
 - **LP-24** Twee exemplaren van dezelfde plaat: bij opnieuw scannen kan de tweede nu als "verhuisd" worden gezien.
