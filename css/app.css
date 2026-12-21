@@ -58,6 +58,13 @@ h2 { font-family: var(--kop); font-size: 19px; font-weight: 800; margin: 0 0 6px
   font-family: var(--kop); font-size: 19px; font-weight: 800; letter-spacing: -0.02em;
 }
 .merk svg { width: 100px; height: 33px; }
+.merk .wm-donker { display: none; }
+:root[data-theme="dark"] .merk .wm-licht { display: none; }
+:root[data-theme="dark"] .merk .wm-donker { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .merk .wm-licht { display: none; }
+  :root:not([data-theme="light"]) .merk .wm-donker { display: block; }
+}
 .pilknop {
   white-space: nowrap;
   display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 14px; cursor: pointer;
