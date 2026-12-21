@@ -1247,3 +1247,33 @@ test('Een lege plaat invoegen tussen twee platen schuift de rest op', () => {
   assert.deepEqual(platenInVak(platen, 'v').map((p) => p.id), ['nieuw2', 'p0', 'nieuw1', 'p1', 'p2']);
   assert.deepEqual(platenInVak(platen, 'v').map((p) => p.positie), [0, 1, 2, 3, 4]);
 });
+
+test('Een ingevoegde plaat krijgt een plek op de foto, ten koste van de buren', () => {
+  const rug = (n, l, r) => ({ id: `p${n}`, vakId: 'v', positie: n, fotoId: 'f1', status: 'herkend', rugBox: { x_links: l, x_rechts: r, helling_links: -0.1, helling_rechts: -0.2 } });
+  const platen = [rug(0, 0, 100), rug(1, 100, 200), rug(2, 200, 300)];
+  const { nieuw } = voegLegeIn(platen, 'v', 'p0', 'na', 'n');
+  assert.equal(nieuw.fotoId, 'f1');
+  // De buren staan er nog, iets smaller; de nieuwe past er tussen zonder overlap.
+  assert.equal(platen[0].rugBox.x_rechts, 80);
+  assert.equal(platen[1].rugBox.x_links, 120);
+  assert.equal(nieuw.rugBox.x_links, 80);
+  assert.equal(nieuw.rugBox.x_rechts, 120);
+  assert.equal(nieuw.rugBox.helling_links, -0.2);
+  assert.equal(nieuw.rugBox.helling_rechts, -0.1);
+  assert.equal(platen[2].rugBox.x_links, 200);
+  // Achteraan: alleen de linkerbuur geeft ruimte.
+  const { nieuw: laatste } = voegLegeIn([...platen, nieuw], 'v', 'p2', 'na', 'm');
+  assert.equal(platen[2].rugBox.x_rechts, 275);
+  assert.deepEqual([laatste.rugBox.x_links, laatste.rugBox.x_rechts], [275, 300]);
+  // Vooraan: alleen de rechterbuur.
+  const { nieuw: eerste } = voegLegeIn([...platen, nieuw, laatste], 'v', 'p0', 'voor', 'k');
+  assert.equal(platen[0].rugBox.x_links, 20);
+  assert.deepEqual([eerste.rugBox.x_links, eerste.rugBox.x_rechts], [0, 20]);
+});
+
+test('Een ingevoegde plaat naast platen zonder plek op de foto krijgt ook geen plek', () => {
+  const platen = [{ id: 'a', vakId: 'v', positie: 0, status: 'herkend' }];
+  const { nieuw } = voegLegeIn(platen, 'v', 'a', 'na', 'n');
+  assert.equal(nieuw.rugBox, undefined);
+  assert.equal(nieuw.fotoId, undefined);
+});
