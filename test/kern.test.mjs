@@ -943,6 +943,7 @@ test('Spotify: redirect op de site is precies het adres uit het dashboard', () =
   assert.equal(u.searchParams.get('client_id'), sp.CLIENT_ID);
   assert.equal(u.searchParams.get('code_challenge_method'), 'S256');
   assert.equal(u.searchParams.get('redirect_uri'), sp.REDIRECT_SITE);
+  assert.equal(u.searchParams.get('scope'), 'user-read-private');
 });
 
 test('Spotify: titels vergelijken zonder remaster, deluxe of jaartal', () => {
@@ -1019,7 +1020,7 @@ test('Spotify: inloggen afronden, token vernieuwen en zoeken met het nieuwe toke
     verzoeken.push({ url, init });
     if (url.endsWith('/api/token')) {
       const velden = new URLSearchParams(init.body);
-      if (velden.get('grant_type') === 'authorization_code') return { ok: true, json: async () => ({ access_token: 'A1', refresh_token: 'R1', expires_in: 3600 }) };
+      if (velden.get('grant_type') === 'authorization_code') return { ok: true, json: async () => ({ access_token: 'A1', refresh_token: 'R1', expires_in: 3600, scope: 'user-read-private' }) };
       return { ok: true, json: async () => ({ access_token: 'A2', expires_in: 3600 }) };
     }
     if (init.headers.Authorization === 'Bearer A1') return { ok: false, status: 401, json: async () => ({}) };
@@ -1044,7 +1045,8 @@ test('Spotify: inloggen afronden, token vernieuwen en zoeken met het nieuwe toke
   assert.equal(opslag.o.token.ververs, 'R1');
   const zoek = new URL(verzoeken.at(-1).url);
   assert.equal(zoek.searchParams.get('q'), 'album:Animals artist:Pink Floyd');
-  assert.equal(zoek.searchParams.get('market'), 'from_token');
+  // market=from_token geeft sinds eind 2026 "403 Insufficient client scope".
+  assert.equal(zoek.searchParams.get('market'), 'NL');
 });
 
 test('Spotify: een ongeldig ververstoken ontkoppelt', async () => {
@@ -1066,4 +1068,9 @@ test('Spotify-link plakken: album-id uit een gedeelde link, ook met tekst eromhe
   assert.equal(sp.spotifyIdVan('spotify:album:1dHyd8ZgpyUBuCYp5YyK8Z'), '1dHyd8ZgpyUBuCYp5YyK8Z');
   assert.equal(sp.spotifyIdVan('https://open.spotify.com/track/1dHyd8ZgpyUBuCYp5YyK8Z'), null);
   assert.equal(sp.spotifyIdVan('Work Out'), null);
+});
+
+test('Spotify: een token zonder scope (van voor eind 2026) vraagt om opnieuw koppelen', () => {
+  assert.equal(new sp.Spotify(spotifyOpslag({ toegang: 'A', ververs: 'R', verloopt: 0 })).gekoppeld, false);
+  assert.equal(new sp.Spotify(spotifyOpslag({ toegang: 'A', ververs: 'R', verloopt: 0, scope: 'user-read-private' })).gekoppeld, true);
 });

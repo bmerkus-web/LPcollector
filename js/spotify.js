@@ -6,6 +6,9 @@ export const CLIENT_ID = '4bbd14bf2f51431ab449ddd0584863ca';
 export const REDIRECT_SITE = 'https://bmerkus-web.github.io/LPcollector/';
 const ACCOUNTS = 'https://accounts.spotify.com';
 const API = 'https://api.spotify.com/v1';
+// Een vast land: market=from_token geeft sinds eind 2026 "403 Insufficient client scope".
+const MARKT = 'NL';
+const SCOPE = 'user-read-private';
 
 // Het adres waar Spotify na het inloggen naar terugstuurt. Op de site precies
 // het adres uit het Spotify-dashboard.
@@ -38,6 +41,7 @@ export function inlogUrl({ redirect, challenge, state }) {
     code_challenge_method: 'S256',
     code_challenge: challenge,
     state,
+    scope: SCOPE,
   });
   return `${ACCOUNTS}/authorize?${p}`;
 }
@@ -210,8 +214,10 @@ export class Spotify {
     this.fetch = doeFetch;
   }
 
+  // Een token van voor de scope (eind 2026) telt niet: dan opnieuw koppelen.
   get gekoppeld() {
-    return !!this.opslag.haal()?.ververs;
+    const t = this.opslag.haal();
+    return !!t?.ververs && String(t.scope ?? '').split(' ').includes(SCOPE);
   }
 
   // Het adres om naartoe te gaan om in te loggen.
@@ -255,6 +261,7 @@ export class Spotify {
       toegang: json.access_token,
       ververs: json.refresh_token || oud?.ververs,
       verloopt: Date.now() + (json.expires_in ?? 3600) * 1000,
+      scope: json.scope ?? oud?.scope ?? '',
     };
     this.opslag.bewaar(token);
     return token;
@@ -290,7 +297,7 @@ export class Spotify {
 
   async zoekAlbums(artiest, titel) {
     const zoek = async (q) => {
-      const p = new URLSearchParams({ q, type: 'album', market: 'from_token', limit: '10' });
+      const p = new URLSearchParams({ q, type: 'album', market: MARKT, limit: '10' });
       return (await this.verzoek(`/search?${p}`)).albums?.items ?? [];
     };
     const gericht = await zoek([titel && `album:${titel}`, artiest && normArtiest(artiest) !== 'various' && `artist:${artiest}`].filter(Boolean).join(' '));
@@ -303,7 +310,7 @@ export class Spotify {
   }
 
   async nummers(albumId) {
-    const json = await this.verzoek(`/albums/${albumId}/tracks?${new URLSearchParams({ limit: '50', market: 'from_token' })}`);
+    const json = await this.verzoek(`/albums/${albumId}/tracks?${new URLSearchParams({ limit: '50', market: MARKT })}`);
     return (json.items ?? []).map((t) => ({ id: t.id, naam: t.name, ms: t.duration_ms }));
   }
 }
