@@ -10,7 +10,7 @@ import { kastVan, ruimOp, naamVan, voorstelNaam, nieuwVak, hernoemVak, zonderVak
 import { zoek, facetten } from './zoeken.js';
 import { rangschik } from './match.js';
 import { telling, kaftenInVak, kaftKleur, plekOpFoto, sorteer, SORTERINGEN, draai, terugOpPlek, meestGedraaid, draaiDigitaal, aantalGedraaid } from './kaft.js';
-import { Spotify, redirectVoor, albumLink, nummerLink, zoekLink, zoekLinks, zoekElders, videosVan, koppelNummers, DIENSTEN } from './spotify.js';
+import { Spotify, redirectVoor, albumLink, nummerLink, zoekLink, zoekLinks, zoekElders, videosVan, koppelNummers, spotifyIdVan, DIENSTEN } from './spotify.js';
 import { Bak } from './bak.js';
 import { Panorama } from './panorama.js';
 import { xOpHoogte } from './ruggen.js';
@@ -947,6 +947,15 @@ function vindLuister(p) {
   return luisterZoekt.get(p.id);
 }
 
+// Terug in de app na zoeken in Spotify: het blad om de albumlink te plakken staat open.
+let luisterTerug = null;
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible' || !luisterTerug) return;
+  const { p, tijd } = luisterTerug;
+  luisterTerug = null;
+  if (Date.now() - tijd < 10 * 60 * 1000 && !p.spotify?.album) kiesSpotifyAlbum(p);
+});
+
 function telDigitaal(p) {
   if (draaiDigitaal(p)) bewaarPlaten([p]);
 }
@@ -971,6 +980,8 @@ function luisterKnop(p, { wacht = 0 } = {}) {
       return;
     }
     telDigitaal(p);
+    // Via de zoekfunctie van Spotify: bij terugkomen meteen de link laten plakken.
+    if (!p.spotify?.album) luisterTerug = { p, tijd: Date.now() };
   };
   if (p.spotify) zet(p.spotify);
   if (spotifyGekoppeld() && !p.spotify?.album) {
@@ -1000,11 +1011,9 @@ async function toonElders(p) {
   for (const l of zoekLinks(artiest, titel)) zoek.append(dienstLink(p, DIENSTEN[l.dienst], l.url));
   const inhoud = maak('div');
   inhoud.append(doos);
-  if (spotifyGekoppeld()) {
-    const kies = maak('button', 'knop', 'Zelf kiezen op Spotify');
-    kies.onclick = () => kiesSpotifyAlbum(p);
-    zoek.append(kies);
-  }
+  const kies = maak('button', 'knop', 'Zelf kiezen op Spotify');
+  kies.onclick = () => kiesSpotifyAlbum(p);
+  zoek.append(kies);
   inhoud.append(zoek);
   toonBlad(titel || 'Luisteren', inhoud);
   const d = discogs();
@@ -1017,18 +1026,63 @@ async function toonElders(p) {
   }
 }
 
-// Een ander album op Spotify kiezen, als de app de verkeerde vond. Het blad gaat
-// meteen open; een fout staat in het blad (een melding valt achter de plaatkaart).
+// Het album op Spotify zelf kiezen: een gedeelde link plakken (werkt altijd), of
+// uit de zoekresultaten (met koppeling). Fouten staan in het blad zelf: een
+// melding valt achter de plaatkaart.
+async function zetSpotifyAlbum(p, id) {
+  p.spotify = { album: id, handmatig: true, gekeken: Date.now() };
+  $('#bewerkDialoog').close();
+  geluid.goed();
+  await bewaarPlaten([p]);
+  if ($('#plaatDialoog').open) openPlaat(p);
+  if (staat.huidig === p.id) toonHuidig();
+}
+
 async function kiesSpotifyAlbum(p) {
+  const { artiest, titel } = wieWat(p);
+  const inhoud = maak('div');
+  const plak = maak('div', 'plakrij');
+  const veld = maak('input', 'plakveld');
+  veld.type = 'url';
+  veld.placeholder = 'open.spotify.com/album/…';
+  veld.setAttribute('aria-label', 'Spotify-link van het album');
+  const neem = (tekst) => {
+    const id = spotifyIdVan(tekst);
+    veld.classList.toggle('fout', !!tekst && !id);
+    if (id) zetSpotifyAlbum(p, id);
+  };
+  veld.oninput = () => neem(veld.value);
+  plak.append(veld);
+  if (navigator.clipboard?.readText) {
+    const knop = maak('button', 'knop hoofd', 'Plakken');
+    knop.onclick = async () => {
+      try {
+        const tekst = await navigator.clipboard.readText();
+        veld.value = tekst;
+        neem(tekst);
+      } catch {
+        veld.focus();
+      }
+    };
+    plak.append(knop);
+  }
+  const open = maak('a', 'dienst', 'Zoeken in Spotify');
+  open.href = zoekLink(artiest, titel);
+  open.target = '_blank';
+  open.rel = 'noopener';
+  open.onclick = () => { luisterTerug = { p, tijd: Date.now() }; };
+  const resultaten = maak('div');
+  inhoud.append(plak, open, resultaten);
+  toonBlad('Album op Spotify', inhoud);
+
   const sp = spotify();
   if (!sp?.gekoppeld) return;
-  const { artiest, titel } = wieWat(p);
-  toonBlad('Album op Spotify', maak('p', 'leeg bezig', '…'));
+  resultaten.append(maak('p', 'leeg bezig', '…'));
   let albums;
   try {
     albums = await sp.zoekAlbums(artiest, titel);
   } catch (e) {
-    toonBlad('Album op Spotify', maak('p', 'leeg', e.message ?? 'Spotify niet bereikbaar'));
+    resultaten.replaceChildren(maak('p', 'leeg klein', e.message ?? 'Spotify niet bereikbaar'));
     return;
   }
   if (albums.length < 3) {
@@ -1039,7 +1093,6 @@ async function kiesSpotifyAlbum(p) {
       // Ruimer zoeken mislukt: dan alleen de eerste resultaten.
     }
   }
-  if (!$('#bewerkDialoog').open) return;
   const grid = maak('div', 'kandidaten');
   for (const al of albums.slice(0, 12)) {
     const b = maak('button', 'kandidaat');
@@ -1050,17 +1103,10 @@ async function kiesSpotifyAlbum(p) {
     const plaatje = al.images?.at(-2) ?? al.images?.[0];
     if (plaatje) img.src = plaatje.url;
     b.append(img, maak('span', null, `${(al.artists ?? []).map((x) => x.name).join(', ')} – ${al.name}${al.release_date ? ` (${al.release_date.slice(0, 4)})` : ''}`));
-    b.onclick = async () => {
-      p.spotify = { album: al.id, handmatig: true, gekeken: Date.now() };
-      $('#bewerkDialoog').close();
-      geluid.goed();
-      await bewaarPlaten([p]);
-      if ($('#plaatDialoog').open) openPlaat(p);
-      if (staat.huidig === p.id) toonHuidig();
-    };
+    b.onclick = () => zetSpotifyAlbum(p, al.id);
     grid.append(b);
   }
-  toonBlad('Album op Spotify', albums.length ? grid : maak('p', 'leeg', 'Niets gevonden'));
+  resultaten.replaceChildren(albums.length ? grid : maak('p', 'leeg klein', 'Niets gevonden'));
 }
 
 // Een afspeelknop bij elk nummer dat ook op Spotify staat. Zonder tracklist van
@@ -1376,13 +1422,11 @@ async function openPlaat(plaat) {
   if (kanLuisteren(plaat) && (plaat.status === 'herkend' || plaat.status === 'twijfel')) {
     const rij = maak('div', 'luister');
     rij.append(luisterKnop(plaat));
-    if (spotifyGekoppeld()) {
-      const ander = maak('button', 'rond');
-      ander.innerHTML = icoon('zoek');
-      ander.setAttribute('aria-label', 'Ander album op Spotify');
-      ander.onclick = () => kiesSpotifyAlbum(plaat);
-      rij.append(ander);
-    }
+    const ander = maak('button', 'rond');
+    ander.innerHTML = icoon('zoek');
+    ander.setAttribute('aria-label', 'Ander album op Spotify');
+    ander.onclick = () => kiesSpotifyAlbum(plaat);
+    rij.append(ander);
     tekst.append(rij);
   }
   const { index, totaal } = plekInVak(plaat, staat.platen);

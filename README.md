@@ -28,7 +28,8 @@ Web-app voor de telefoon om een platencollectie te catalogiseren:
 9. **Digitaal draaien** – de groene knop opent het album in Spotify, het knopje bij een nummer alleen dat nummer.
    Staat het album niet op Spotify, dan wordt de knop grijs en toont hij Apple Music (als het daar staat), de
    YouTube-video's van Discogs en zoeklinks naar Spotify, YouTube Music, Deezer en Bandcamp. Met het vergrootglas
-   kies je zelf een ander album op Spotify. Digitaal draaien telt mee bij de meest gedraaide platen (binnen een
+   kies je zelf een ander album op Spotify, of plak je een gedeelde
+   albumlink (Delen → Link kopiëren); daarna gaat de knop direct naar dat album. Digitaal draaien telt mee bij de meest gedraaide platen (binnen een
    half uur niet dubbel), maar de plaat blijft in de kast; in Favorieten kies je Alles, Plaat of Digitaal.
 
 ## Instellen
