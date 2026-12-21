@@ -17,6 +17,7 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-43** (zelf) Een hoes- of zoekopdracht van de gebruiker wacht niet meer achter het synchroniseren met Discogs (voorrangsrij); het plaatvenster toont direct de hoes en een knipperende bezig-band zodra een hoesfoto wordt verwerkt.
 - **LP-42** (zelf) Bij elk model in Herkenning staan de geschatte kosten per vak (in dollars, uit de prijstabel; een test bewaakt dat tekst en tabel gelijk blijven).
 - **LP-38** (zelf) Nieuw logo (editie D8): woordmerk in de kop, beeldmerk als app-icoon (SVG, PNG 192/512, beginschermicoon 180, favicon) en nieuwe kleuren in het manifest. Het woordmerk wisselt mee met de donkere modus.
 - **LP-41** (zelf) Een plaat die de app aan Discogs toevoegde, blijft daar staan zolang een andere plaat in de app hetzelfde exemplaar nog gebruikt (bijvoorbeeld bij een proefvak met dezelfde foto); de andere plaat neemt het over.

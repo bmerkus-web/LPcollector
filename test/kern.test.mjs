@@ -182,6 +182,25 @@ test('Discogs: zoeken stuurt de token mee en stopt bij de eerste treffers', asyn
   assert.equal(log[0].auth, 'Discogs token=geheim');
 });
 
+test('Discogs: een zoekopdracht van de gebruiker gaat voor het synchroniseren op de achtergrond', async () => {
+  const { haal, log } = nepFetch([['/users/tester/collection/releases/', { releases: [{ instance_id: 5, folder_id: 1 }] }], ['database/search', { results: [{ id: 1 }] }]]);
+  const traag = async (...a) => {
+    await new Promise((klaar) => setTimeout(klaar, 5));
+    return haal(...a);
+  };
+  const d = new Discogs('geheim', traag);
+  d.tussenpoos = 0;
+  d.gebruiker = 'tester';
+  const achtergrond = [d.inCollectie(1), d.inCollectie(2), d.inCollectie(3), d.inCollectie(4)];
+  await new Promise((klaar) => setTimeout(klaar, 0));
+  const zoek = d.zoek({ artiest: 'Kraftwerk', titel: 'Autobahn' });
+  await Promise.all([zoek, ...achtergrond]);
+  const volgorde = log.map((l) => (l.url.includes('database/search') ? 'zoek' : 'sync'));
+  // Wat al onderweg was mag af; daarna is de zoekopdracht aan de beurt, vóór de rest.
+  assert.equal(volgorde.indexOf('zoek'), 1);
+  assert.equal(volgorde.length, 5);
+});
+
 test('Discogs: toevoegen slaat over wat al in de collectie staat', async () => {
   const { haal, log } = nepFetch([
     ['/oauth/identity', { username: 'tester' }],

@@ -88,35 +88,60 @@ export class Discogs {
   constructor(token, haal = (...a) => fetch(...a)) {
     this.token = token;
     this.haal = haal;
-    this.rij = Promise.resolve();
+    this.wachtrij = [];
+    this.pompt = false;
+    this.tussenpoos = TUSSENPOOS;
     this.laatste = 0;
     this.gebruiker = null;
   }
 
-  // Alle verzoeken gaan via één rij, met een vaste tussenpoos.
-  verzoek(pad, opties = {}) {
-    const taak = this.rij.then(async () => {
-      for (let poging = 0; poging < 4; poging++) {
-        const nu = Date.now();
-        const wachten = this.laatste + TUSSENPOOS - nu;
-        if (wachten > 0) await wacht(wachten);
-        this.laatste = Date.now();
-        const antwoord = await this.haal(API + pad, {
-          ...opties,
-          headers: { Authorization: `Discogs token=${this.token}`, ...(opties.headers ?? {}) },
-        });
-        if (antwoord.status === 429) {
-          await wacht(5000 * (poging + 1));
-          continue;
-        }
-        if (antwoord.status === 401) throw new Error('Discogs-token klopt niet');
-        if (!antwoord.ok) throw new Error(`Discogs gaf fout ${antwoord.status}`);
-        return antwoord.status === 204 ? null : antwoord.json();
-      }
-      throw new Error('Discogs is even te druk');
+  // Alle verzoeken gaan via één rij, met een vaste tussenpoos. Verzoeken van de
+  // gebruiker (zoeken, een release openen) gaan voor het synchroniseren op de
+  // achtergrond; wat al onderweg is mag eerst af.
+  verzoek(pad, opties = {}, achtergrond = false) {
+    return new Promise((ok, fout) => {
+      this.wachtrij.push({ pad, opties, achtergrond, ok, fout });
+      this.pomp();
     });
-    this.rij = taak.catch(() => {});
-    return taak;
+  }
+
+  async pomp() {
+    if (this.pompt) return;
+    this.pompt = true;
+    try {
+      while (this.wachtrij.length) {
+        const eerste = this.wachtrij.findIndex((t) => !t.achtergrond);
+        const [taak] = this.wachtrij.splice(Math.max(eerste, 0), 1);
+        try {
+          taak.ok(await this.uitvoer(taak.pad, taak.opties));
+        } catch (e) {
+          taak.fout(e);
+        }
+      }
+    } finally {
+      this.pompt = false;
+    }
+  }
+
+  async uitvoer(pad, opties) {
+    for (let poging = 0; poging < 4; poging++) {
+      const nu = Date.now();
+      const wachten = this.laatste + this.tussenpoos - nu;
+      if (wachten > 0) await wacht(wachten);
+      this.laatste = Date.now();
+      const antwoord = await this.haal(API + pad, {
+        ...opties,
+        headers: { Authorization: `Discogs token=${this.token}`, ...(opties.headers ?? {}) },
+      });
+      if (antwoord.status === 429) {
+        await wacht(5000 * (poging + 1));
+        continue;
+      }
+      if (antwoord.status === 401) throw new Error('Discogs-token klopt niet');
+      if (!antwoord.ok) throw new Error(`Discogs gaf fout ${antwoord.status}`);
+      return antwoord.status === 204 ? null : antwoord.json();
+    }
+    throw new Error('Discogs is even te druk');
   }
 
   async identiteit() {
@@ -142,7 +167,7 @@ export class Discogs {
     const veld = await this.notitieVeld().catch(() => null);
     const uit = [];
     for (let pagina = 1; pagina <= 100; pagina++) {
-      const json = await this.verzoek(`/users/${gebruiker}/collection/folders/0/releases?per_page=100&page=${pagina}`);
+      const json = await this.verzoek(`/users/${gebruiker}/collection/folders/0/releases?per_page=100&page=${pagina}`, {}, true);
       for (const r of json.releases ?? []) uit.push(exemplaarVan(r, veld));
       if (pagina >= (json.pagination?.pages ?? 1)) break;
     }
@@ -153,7 +178,7 @@ export class Discogs {
   async notitieVeld() {
     if (this.veld === undefined) {
       const gebruiker = encodeURIComponent(await this.identiteit());
-      const json = await this.verzoek(`/users/${gebruiker}/collection/fields`);
+      const json = await this.verzoek(`/users/${gebruiker}/collection/fields`, {}, true);
       const velden = json.fields ?? [];
       const veld = velden.find((v) => /^notes$/i.test(v.name)) ?? velden.find((v) => v.type === 'textarea');
       this.veld = veld?.id ?? null;
@@ -172,7 +197,7 @@ export class Discogs {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ rating: Math.max(0, Math.min(5, Math.round(rating))) }),
-    });
+    }, true);
   }
 
   async zetNotitie(exemplaar, tekst) {
@@ -183,7 +208,7 @@ export class Discogs {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ value: tekst }),
-    });
+    }, true);
   }
 
   release(id) {
@@ -196,7 +221,7 @@ export class Discogs {
 
   async inCollectie(releaseId) {
     const gebruiker = await this.identiteit();
-    const json = await this.verzoek(`/users/${encodeURIComponent(gebruiker)}/collection/releases/${releaseId}`);
+    const json = await this.verzoek(`/users/${encodeURIComponent(gebruiker)}/collection/releases/${releaseId}`, {}, true);
     return json.releases ?? [];
   }
 
@@ -208,6 +233,7 @@ export class Discogs {
     const json = await this.verzoek(
       `/users/${encodeURIComponent(gebruiker)}/collection/folders/1/releases/${releaseId}`,
       { method: 'POST' },
+      true,
     );
     return { instanceId: json.instance_id, mapId: 1, nieuw: true };
   }
@@ -220,6 +246,7 @@ export class Discogs {
     await this.verzoek(
       `/users/${encodeURIComponent(gebruiker)}/collection/folders/${exemplaar.folder_id}/releases/${releaseId}/instances/${instanceId}`,
       { method: 'DELETE' },
+      true,
     );
     return true;
   }
