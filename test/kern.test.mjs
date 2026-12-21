@@ -8,7 +8,7 @@ import { vakNaam, alleVakken, platenInVak, volgendePositie, plekInVak, verschuif
 import { zoek, facetten, decennium } from '../js/zoeken.js';
 import { zoekParams, naarPlaat, Discogs, exemplaarVan, vindInCollectie, gewoneTekst } from '../js/discogs.js';
 import { leesAntwoord, schoonRuggen, leesRuggen, leesHoes, zetSdkLader, zetFetch, zetKostenTeller, RUGGEN_SCHEMA, HOES_SCHEMA, verzoekVoor, NIVEAUS, OPENAI_MODELLEN, openaiVerzoek, leesOpenAI, kostenVan, aanbiederVan } from '../js/herkenning.js';
-import { verwerkRuggen, identificeer, kies, teSynchroniseren, neemOver, koppelExemplaar } from '../js/scan.js';
+import { verwerkRuggen, identificeer, kies, teSynchroniseren, neemOver, koppelExemplaar, opruimLijst } from '../js/scan.js';
 import { draaiDigitaal, aantalGedraaid, meestGedraaid as meestGedraaidSoort, DIGITAAL_PAUZE } from '../js/kaft.js';
 import * as sp from '../js/spotify.js';
 
@@ -239,6 +239,31 @@ test('Herkende plaat die als andere persing al in de collectie staat: die persin
   assert.equal(p.rating, 5);
   assert.equal(p.jaar, 1974);
   assert.deepEqual(teSynchroniseren([p]), []);
+});
+
+test('Verwijderen: een exemplaar dat een andere plaat nog gebruikt blijft in Discogs', () => {
+  const proef = { id: 'a', discogsId: 7, discogsInstanceId: 40, discogsDoorApp: true };
+  const echt = { id: 'b', discogsId: 7, discogsInstanceId: 40, discogsDoorApp: false };
+  const { verwijder, overgedragen } = opruimLijst([proef], [echt]);
+  assert.deepEqual(verwijder, []);
+  assert.deepEqual(overgedragen.map((p) => p.id), ['b']);
+  assert.equal(echt.discogsDoorApp, true);
+  // De laatste plaat die het exemplaar gebruikt, haalt het wel weg.
+  assert.deepEqual(opruimLijst([echt], []).verwijder, [{ releaseId: 7, instanceId: 40 }]);
+});
+
+test('Verwijderen: een exemplaar dat al in Discogs stond en een los exemplaar', () => {
+  const eigen = { id: 'a', discogsId: 7, discogsInstanceId: 41, discogsDoorApp: false };
+  const toegevoegd = { id: 'b', discogsId: 8, discogsInstanceId: 42, discogsDoorApp: true };
+  const zonder = { id: 'c', discogsId: 9, discogsDoorApp: true };
+  assert.deepEqual(opruimLijst([eigen, zonder], []).verwijder, []);
+  assert.deepEqual(opruimLijst([toegevoegd], [eigen]).verwijder, [{ releaseId: 8, instanceId: 42 }]);
+});
+
+test('Verwijderen: twee platen met hetzelfde exemplaar tegelijk geeft één verwijdering', () => {
+  const a = { id: 'a', discogsId: 7, discogsInstanceId: 40, discogsDoorApp: true };
+  const b = { id: 'b', discogsId: 7, discogsInstanceId: 40, discogsDoorApp: false };
+  assert.deepEqual(opruimLijst([a, b], []).verwijder, [{ releaseId: 7, instanceId: 40 }]);
 });
 
 test('Discogs: hele collectie over meerdere pagina\'s, met notitieveld', async () => {
