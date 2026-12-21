@@ -1,7 +1,6 @@
 # Backlog
 
 ## Open
-- **LP-34** Spotify alleen getest met een nagebootste Spotify: controleren met het echte account (inloggen, albums vinden, nummers koppelen).
 - **LP-32** Sterren of notitie later in Discogs gewijzigd: de app neemt die niet over zolang hij er zelf al een heeft.
 - **LP-24** Twee exemplaren van dezelfde plaat: bij opnieuw scannen kan de tweede nu als "verhuisd" worden gezien.
 - **LP-18** Herkenning per strook testen met een echte API-sleutel op vak 1 en vak 2: hoeveel ruggen goed gelezen, per niveau (samen met LP-16).
@@ -18,6 +17,7 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-34** Spotify getest met het echte account: koppelen, album vinden en direct openen werken (na LP-37).
 - **LP-37** (zelf) Spotify-zoeken gaf "403 Insufficient client scope": Spotify weigert sinds kort market=from_token. Nu een vast land (NL) en bij het koppelen de scope user-read-private; een oud token zonder die scope vraagt om opnieuw koppelen.
 - **LP-36** (zelf) Spotify gaf 403 (sinds februari 2026 eist Spotify voor apps in ontwikkelmodus Premium bij de eigenaar en een gebruiker op de lijst). De app toont nu de uitleg van Spotify. Directe albumlink zonder de API: via het vergrootglas een gedeelde Spotify-link plakken; kom je terug van zoeken in Spotify, dan staat dat blad al open. Daarna gaat de groene knop direct naar het album.
 - **LP-35** (zelf) Vergrootglas (ander album op Spotify) deed niets zichtbaar: het blad ging pas open na het zoeken, en een fout viel achter de plaatkaart. Nu gaat het blad meteen open, staat een fout erin, en is de knop groter.
