@@ -5,7 +5,7 @@ import { alsArtifact } from './omgeving.js';
 import { naarJpeg, voorbereidStroken } from './beeld.js';
 import { leesRuggen, leesHoes, zetKostenTeller, OPENAI_MODELLEN } from './herkenning.js';
 import { Discogs, naarPlaat, vindInCollectie, gewoneTekst } from './discogs.js';
-import { verwerkRuggen, verwerkOpnieuw, identificeer, kies, teSynchroniseren, plakPlaten, buurNa, neemOver, koppelExemplaar } from './scan.js';
+import { verwerkRuggen, verwerkOpnieuw, identificeer, kies, teSynchroniseren, plakPlaten, buurNa, neemOver, koppelExemplaar, opruimLijst } from './scan.js';
 import { kastVan, ruimOp, naamVan, voorstelNaam, nieuwVak, hernoemVak, zonderVak, verhuisVak, platenInVak, plekInVak, verschuif, plaatsIn } from './kast.js';
 import { zoek, facetten } from './zoeken.js';
 import { rangschik } from './match.js';
@@ -290,9 +290,11 @@ async function verwijderPlaten(lijst) {
   for (const p of lijst) {
     staat.perId.delete(p.id);
     await bron.verwijder(p.id).catch((e) => meld(e.message ?? 'Verwijderen mislukt'));
-    if (p.discogsDoorApp && p.discogsInstanceId && discogs()) {
-      discogs().verwijder(p.discogsId, p.discogsInstanceId).catch((e) => meld(e.message));
-    }
+  }
+  const { verwijder, overgedragen } = opruimLijst(lijst, staat.platen);
+  if (overgedragen.length) await bewaarPlaten(overgedragen);
+  if (discogs()) {
+    for (const x of verwijder) discogs().verwijder(x.releaseId, x.instanceId).catch((e) => meld(e.message));
   }
   verversOverzicht();
 }
@@ -635,8 +637,13 @@ function vraagHoes(plaat) {
 
 // Stond er al een (verkeerde) release in Discogs die de app had toegevoegd, haal die weg.
 function ruimOudOp(plaat, vorigeId, vorigeInstance) {
-  if (vorigeInstance && plaat.discogsDoorApp && discogs()) {
-    discogs().verwijder(vorigeId, vorigeInstance).catch((e) => meld(e.message));
+  const { verwijder, overgedragen } = opruimLijst(
+    [{ ...plaat, discogsId: vorigeId, discogsInstanceId: vorigeInstance }],
+    staat.platen.filter((q) => q.id !== plaat.id),
+  );
+  if (overgedragen.length) bewaarPlaten(overgedragen);
+  if (discogs()) {
+    for (const x of verwijder) discogs().verwijder(x.releaseId, x.instanceId).catch((e) => meld(e.message));
   }
   plaat.discogsInstanceId = null;
   plaat.discogsDoorApp = false;

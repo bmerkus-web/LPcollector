@@ -101,6 +101,27 @@ export function koppelExemplaar(plaat, ex) {
   return plaat;
 }
 
+// Welke exemplaren moeten uit Discogs als deze platen verdwijnen? Alleen wat de app
+// zelf toevoegde, en niet zolang een andere plaat hetzelfde exemplaar nog gebruikt.
+// Die andere plaat neemt dan het "door de app toegevoegd" over.
+export function opruimLijst(weg, rest) {
+  const verwijder = [];
+  const overgedragen = [];
+  const klaar = new Set();
+  for (const p of weg) {
+    if (!p.discogsDoorApp || !p.discogsInstanceId || klaar.has(p.discogsInstanceId)) continue;
+    klaar.add(p.discogsInstanceId);
+    const deler = rest.find((q) => q.discogsInstanceId === p.discogsInstanceId);
+    if (deler) {
+      deler.discogsDoorApp = true;
+      overgedragen.push(deler);
+    } else {
+      verwijder.push({ releaseId: p.discogsId, instanceId: p.discogsInstanceId });
+    }
+  }
+  return { verwijder, overgedragen };
+}
+
 // De plek van een rug op de foto; met helling als de foto zelf de randen gaf.
 export function rugBox(r) {
   const box = { x_links: r.x_links, x_rechts: r.x_rechts };

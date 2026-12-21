@@ -18,6 +18,7 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-41** (zelf) Een plaat die de app aan Discogs toevoegde, blijft daar staan zolang een andere plaat in de app hetzelfde exemplaar nog gebruikt (bijvoorbeeld bij een proefvak met dezelfde foto); de andere plaat neemt het over.
 - **LP-39** (zelf) OpenAI-sleutel en vier OpenAI-modellen (GPT-6 Luna, 6.1 Terra, 6.2 Sol, 6.3 Astra) naast Claude voor de herkenning, via de Responses API met hetzelfde JSON-schema. Kosten per model bijgehouden uit de tokens die Claude en OpenAI terugmelden (Instellingen → Kosten), met de laatste tien verzoeken.
 - **LP-20** (zelf) De app heet Groef (titel, kop, beginscherm, export). Database, cache en adres van de site blijven gelijk, zodat platen en koppelingen blijven werken.
 - **LP-34** Spotify getest met het echte account: koppelen, album vinden en direct openen werken (na LP-37).
