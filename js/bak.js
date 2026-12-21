@@ -5,6 +5,19 @@ import { kaftStand } from './kaft.js';
 
 const PX_PER_KAFT = { y: 70, x: 90 };
 
+// Dezelfde stand, maar zijwaarts: wat nog achter zit staat rechts en iets hoger,
+// de voorste zwaait naar links weg.
+function opzijStand(s) {
+  const voor = s.draai < 4;
+  if (voor) {
+    const slag = Math.min(1, (4 - s.draai) / 82);
+    const uit = Math.max(0, s.y - 30) / 90;
+    return `translate3d(${(-(slag * 150 + uit * 200)).toFixed(1)}px, 0, ${(slag * 30).toFixed(1)}px) rotateY(${(slag * 62).toFixed(1)}deg)`;
+  }
+  const a = -s.y / 13;
+  return `translate3d(${(a * 34).toFixed(1)}px, ${(a * -3).toFixed(1)}px, ${s.z.toFixed(1)}px) rotateY(${(-Math.min(a, 1) * 4).toFixed(1)}deg)`;
+}
+
 export class Bak {
   constructor(el, { bijPositie = () => {}, bijWissel = () => {}, bijTik = () => {} } = {}) {
     this.el = el;
@@ -15,6 +28,8 @@ export class Bak {
     this.bijTik = bijTik;
     this.huidig = -1;
     this.anim = 0;
+    // omlaag: de voorste klapt naar je toe; opzij: de voorste zwaait opzij weg.
+    this.richting = 'omlaag';
     this.koppel();
   }
 
@@ -53,6 +68,12 @@ export class Bak {
     this.anim = requestAnimationFrame(stap);
   }
 
+  zetRichting(richting) {
+    this.richting = richting === 'opzij' ? 'opzij' : 'omlaag';
+    this.el.dataset.richting = this.richting;
+    this.teken(false);
+  }
+
   // Zonder animatie op een kommagetal zetten (bijvoorbeeld vanuit de foto).
   zetPositie(f) {
     cancelAnimationFrame(this.anim);
@@ -70,7 +91,7 @@ export class Bak {
         continue;
       }
       k.hidden = false;
-      k.style.transform = `translate3d(0, ${s.y.toFixed(1)}px, ${s.z.toFixed(1)}px) rotateX(${s.draai.toFixed(1)}deg)`;
+      k.style.transform = this.richting === 'opzij' ? opzijStand(s) : `translate3d(0, ${s.y.toFixed(1)}px, ${s.z.toFixed(1)}px) rotateX(${s.draai.toFixed(1)}deg)`;
       k.style.filter = s.licht < 1 ? `brightness(${s.licht.toFixed(2)})` : '';
       k.style.opacity = s.zicht < 1 ? s.zicht.toFixed(2) : '';
       k.style.zIndex = String(1000 - Math.round((i - this.f) * 10));
@@ -103,7 +124,8 @@ export class Bak {
       const dy = e.clientY - start.y;
       if (!as) {
         if (Math.hypot(dx, dy) < 8) return;
-        as = Math.abs(dy) > Math.abs(dx) ? 'y' : 'x';
+        // Alleen de gekozen richting telt: omlaag of opzij.
+        as = this.richting === 'opzij' ? 'x' : 'y';
         el.setPointerCapture(e.pointerId);
         el.classList.add('sleept');
       }
