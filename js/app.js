@@ -6,7 +6,7 @@ import { naarJpeg, voorbereidStroken } from './beeld.js';
 import { leesRuggen, leesHoes, zetKostenTeller, OPENAI_MODELLEN } from './herkenning.js';
 import { Discogs, naarPlaat, vindInCollectie, gewoneTekst } from './discogs.js';
 import { verwerkRuggen, verwerkOpnieuw, identificeer, kies, teSynchroniseren, plakPlaten, buurNa, neemOver, koppelExemplaar, opruimLijst } from './scan.js';
-import { kastVan, ruimOp, naamVan, voorstelNaam, nieuwVak, hernoemVak, zonderVak, verhuisVak, platenInVak, plekInVak, verschuif, plaatsIn } from './kast.js';
+import { kastVan, ruimOp, naamVan, voorstelNaam, nieuwVak, hernoemVak, zonderVak, verhuisVak, platenInVak, plekInVak, verschuif, plaatsIn, voegLegeIn } from './kast.js';
 import { zoek, facetten } from './zoeken.js';
 import { rangschik } from './match.js';
 import { telling, kaftenInVak, kaftKleur, plekOpFoto, sorteer, SORTERINGEN, draai, terugOpPlek, meestGedraaid, draaiDigitaal, aantalGedraaid } from './kaft.js';
@@ -976,8 +976,22 @@ function openBewerk(p) {
   };
   if (i >= 0 && inVak[i - 1]) lijst.append(buur(inVak[i - 1], -1));
   if (i >= 0 && inVak[i + 1]) lijst.append(buur(inVak[i + 1], 1));
+  lijst.append(keuzeKnop('plus', 'Plaat ervoor invoegen', 'Voor een plaat die op de foto ontbrak', () => voegPlaatIn(p, 'voor')));
+  lijst.append(keuzeKnop('plus', 'Plaat erna invoegen', '', () => voegPlaatIn(p, 'na')));
   lijst.append(keuzeKnop('weg', 'Verwijderen', '', () => verwijderMetBuur(p), 'gevaar'));
   toonBlad(p.titel || p.gelezen?.titel || (i >= 0 ? `Plek ${i + 1}` : 'Plaat'), lijst);
+}
+
+// Een lege plaat naast deze zetten en meteen openen, om in te vullen via een
+// hoesfoto of zoeken.
+async function voegPlaatIn(naast, kant) {
+  const { nieuw, veranderd } = voegLegeIn(staat.platen, naast.vakId, naast.id, kant, db.nieuwId());
+  staat.alleenOpen = false;
+  staat.huidig = nieuw.id;
+  staat.bakSleutel = null;
+  geluid.goed();
+  await bewaarPlaten(veranderd);
+  openPlaat(nieuw);
 }
 
 // ---------- Draaien, terugzetten en verplaatsen ----------

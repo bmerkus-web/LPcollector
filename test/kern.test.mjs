@@ -4,7 +4,7 @@ import fs from 'node:fs';
 
 import { verwerkteMaat, rondEven } from '../js/beeld.js';
 import { normaliseer, gelijkenis, splitsDiscogsTitel, scoreKandidaat, statusVoor, rangschik, overlap } from '../js/match.js';
-import { vakNaam, alleVakken, platenInVak, volgendePositie, plekInVak, verschuif, kastVan, ruimOp, naamVan, voorstelNaam, nieuwVak, hernoemVak, zonderVak, verhuisVak } from '../js/kast.js';
+import { vakNaam, alleVakken, platenInVak, volgendePositie, plekInVak, verschuif, kastVan, ruimOp, naamVan, voorstelNaam, nieuwVak, hernoemVak, zonderVak, verhuisVak, voegLegeIn } from '../js/kast.js';
 import { zoek, facetten, decennium } from '../js/zoeken.js';
 import { zoekParams, naarPlaat, Discogs, exemplaarVan, vindInCollectie, gewoneTekst } from '../js/discogs.js';
 import { leesAntwoord, schoonRuggen, leesRuggen, leesHoes, zetSdkLader, zetFetch, zetKostenTeller, RUGGEN_SCHEMA, HOES_SCHEMA, verzoekVoor, NIVEAUS, OPENAI_MODELLEN, VAK_TOKENS, kostenPerVak, openaiVerzoek, leesOpenAI, kostenVan, aanbiederVan } from '../js/herkenning.js';
@@ -1228,4 +1228,22 @@ test('Herkenning: elke keuze toont de kosten per vak, uit dezelfde prijstabel', 
     assert.ok(!/miljoen/.test(regel), niveau);
   }
   assert.equal(kostenPerVak('onbekend-model'), null);
+});
+
+test('Een lege plaat invoegen tussen twee platen schuift de rest op', () => {
+  const rij = [0, 1, 2].map((n) => ({ id: `p${n}`, vakId: 'v', positie: n, status: 'herkend' }));
+  const ander = { id: 'x', vakId: 'w', positie: 0, status: 'herkend' };
+  const platen = [...rij, ander];
+  const { nieuw, veranderd } = voegLegeIn(platen, 'v', 'p0', 'na', 'nieuw1', 123);
+  assert.equal(nieuw.status, 'onbekend');
+  assert.equal(nieuw.vakId, 'v');
+  assert.equal(nieuw.toegevoegd, 123);
+  platen.push(nieuw);
+  assert.deepEqual(platenInVak(platen, 'v').map((p) => p.id), ['p0', 'nieuw1', 'p1', 'p2']);
+  assert.ok(veranderd.includes(nieuw));
+  assert.equal(ander.positie, 0);
+  const { nieuw: eerst } = voegLegeIn(platen, 'v', 'p0', 'voor', 'nieuw2');
+  platen.push(eerst);
+  assert.deepEqual(platenInVak(platen, 'v').map((p) => p.id), ['nieuw2', 'p0', 'nieuw1', 'p1', 'p2']);
+  assert.deepEqual(platenInVak(platen, 'v').map((p) => p.positie), [0, 1, 2, 3, 4]);
 });
