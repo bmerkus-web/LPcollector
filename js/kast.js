@@ -137,3 +137,11 @@ export function plaatsIn(platen, plaat, vakId, doelId, kant = 'na') {
   rij.forEach((p, n) => { p.positie = n; });
   return rij;
 }
+
+// Een lege plaat invoegen, vóór of na een andere plaat (doelId), voor een plaat
+// die op de foto ontbrak. Geeft de nieuwe plaat en alle platen met een andere plek terug.
+export function voegLegeIn(platen, vakId, doelId, kant, id, nu = Date.now()) {
+  const nieuw = { id, vakId, positie: 0, artiest: '', titel: '', status: 'onbekend', toegevoegd: nu };
+  const veranderd = plaatsIn(platen, nieuw, vakId, doelId, kant);
+  return { nieuw, veranderd };
+}
