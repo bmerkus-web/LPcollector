@@ -18,6 +18,7 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-35** (zelf) Vergrootglas (ander album op Spotify) deed niets zichtbaar: het blad ging pas open na het zoeken, en een fout viel achter de plaatkaart. Nu gaat het blad meteen open, staat een fout erin, en is de knop groter.
 - **LP-33** (zelf) Digitaal draaien: een groene knop bij elke plaat opent het album in Spotify (eenmalig koppelen, PKCE), en in de plaatkaart kan elk nummer apart. Niet op Spotify: Apple Music, de YouTube-video's van Discogs en zoeklinks; zelf een ander album kiezen kan ook. Telt mee bij de meest gedraaide, met onderscheid Plaat/Digitaal.
 - **LP-30** (zelf) Sterren en een opmerking per plaat, ook naar Discogs. Bij het koppelen haalt de app je hele Discogs-collectie op: een plaat die er al in staat (ook een andere persing van hetzelfde album) gebruikt dat exemplaar met de bestaande sterren en notitie. Het plaatblad toont gegevens, nummers en het profiel van de artiest; de versies zitten achter een tik op de hoes. Sorteren op beoordeling.
 - **LP-31** (zelf) Vak: bak dichter onder de foto, de hoes groter (opzij), en subtielere schaduw en vervaging rond de kaart eronder.

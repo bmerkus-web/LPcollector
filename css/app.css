@@ -597,9 +597,7 @@ body.plaatst #plekKaart { visibility: hidden; }
 .rond.digitaal.elders { background: var(--vlak2); border-color: var(--rand); color: var(--zacht); }
 .plekkaart .acties .digitaal { width: 40px; height: 40px; }
 .luister { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
-.luister .digitaal { width: 40px; height: 40px; }
-.rond.klein { width: 32px; height: 32px; }
-.rond.klein svg { width: 16px; height: 16px; }
+.luister .rond { width: 44px; height: 44px; }
 .nummers li { align-items: center; }
 .speelnummer { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; flex: none; background: color-mix(in srgb, #1db954 16%, transparent); color: #1db954; }
 .speelnummer svg { width: 14px; height: 14px; }
