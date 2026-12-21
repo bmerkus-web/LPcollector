@@ -1017,19 +1017,29 @@ async function toonElders(p) {
   }
 }
 
-// Een ander album op Spotify kiezen, als de app de verkeerde vond.
+// Een ander album op Spotify kiezen, als de app de verkeerde vond. Het blad gaat
+// meteen open; een fout staat in het blad (een melding valt achter de plaatkaart).
 async function kiesSpotifyAlbum(p) {
   const sp = spotify();
   if (!sp?.gekoppeld) return;
   const { artiest, titel } = wieWat(p);
+  toonBlad('Album op Spotify', maak('p', 'leeg bezig', '…'));
   let albums;
   try {
     albums = await sp.zoekAlbums(artiest, titel);
-    if (albums.length < 3) albums = [...albums, ...(await sp.zoekAlbums('', `${artiest} ${titel}`)).filter((x) => !albums.some((y) => y.id === x.id))];
   } catch (e) {
-    meld(e.message);
+    toonBlad('Album op Spotify', maak('p', 'leeg', e.message ?? 'Spotify niet bereikbaar'));
     return;
   }
+  if (albums.length < 3) {
+    try {
+      const meer = await sp.zoekAlbums('', `${artiest} ${titel}`);
+      albums = [...albums, ...meer.filter((x) => !albums.some((y) => y.id === x.id))];
+    } catch {
+      // Ruimer zoeken mislukt: dan alleen de eerste resultaten.
+    }
+  }
+  if (!$('#bewerkDialoog').open) return;
   const grid = maak('div', 'kandidaten');
   for (const al of albums.slice(0, 12)) {
     const b = maak('button', 'kandidaat');
@@ -1367,7 +1377,7 @@ async function openPlaat(plaat) {
     const rij = maak('div', 'luister');
     rij.append(luisterKnop(plaat));
     if (spotifyGekoppeld()) {
-      const ander = maak('button', 'rond klein');
+      const ander = maak('button', 'rond');
       ander.innerHTML = icoon('zoek');
       ander.setAttribute('aria-label', 'Ander album op Spotify');
       ander.onclick = () => kiesSpotifyAlbum(plaat);
