@@ -17,6 +17,7 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-45** (zelf) In het vak past de plekkaart altijd boven de tabbalk, zonder scrollen: de hoogte van de platenbak wordt gemeten (kop, foto-strook, plekkaart, tabbalk) in plaats van geschat, ook bij een tweeregelige kop of een ander toestel.
 - **LP-44** (zelf) Een plaat invoegen vóór of na een andere plaat (via de drie puntjes op de plekkaart), voor een plaat die op de foto ontbrak; de lege plaat opent meteen om in te vullen met een hoesfoto of zoeken. Instellingen-icoon is nu een tandwiel. Bij het invoegen opent direct de fotokeuze voor de hoes, die meteen wordt herkend. De ingevoegde plaat krijgt een plek op de foto (de buren staan er iets smaller), zodat de oranje streep verschijnt.
 - **LP-43** (zelf) Een hoes- of zoekopdracht van de gebruiker wacht niet meer achter het synchroniseren met Discogs (voorrangsrij); het plaatvenster toont direct de hoes en een knipperende bezig-band zodra een hoesfoto wordt verwerkt.
 - **LP-42** (zelf) Bij elk model in Herkenning staan de geschatte kosten per vak (in dollars, uit de prijstabel; een test bewaakt dat tekst en tabel gelijk blijven).
