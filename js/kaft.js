@@ -92,6 +92,7 @@ export const SORTERINGEN = {
   artiest: 'Artiest',
   titel: 'Titel',
   jaar: 'Jaar',
+  sterren: 'Beoordeling',
   plek: 'Plek in de kast',
 };
 export function sorteer(platen, wijze = 'nieuw') {
@@ -106,6 +107,8 @@ export function sorteer(platen, wijze = 'nieuw') {
       return lijst.sort((a, b) => leegAchter(tekst(a, 'titel'), tekst(b, 'titel')) || tekst(a, 'titel').localeCompare(tekst(b, 'titel')));
     case 'jaar':
       return lijst.sort((a, b) => (a.jaar || 9999) - (b.jaar || 9999) || plek(a, b));
+    case 'sterren':
+      return lijst.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || plek(a, b));
     case 'plek':
       return lijst.sort(plek);
     default:

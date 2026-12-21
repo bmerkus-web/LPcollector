@@ -6,9 +6,9 @@ import { verwerkteMaat, rondEven } from '../js/beeld.js';
 import { normaliseer, gelijkenis, splitsDiscogsTitel, scoreKandidaat, statusVoor, rangschik, overlap } from '../js/match.js';
 import { vakNaam, alleVakken, platenInVak, volgendePositie, plekInVak, verschuif, kastVan, ruimOp, naamVan, voorstelNaam, nieuwVak, hernoemVak, zonderVak, verhuisVak } from '../js/kast.js';
 import { zoek, facetten, decennium } from '../js/zoeken.js';
-import { zoekParams, naarPlaat, Discogs } from '../js/discogs.js';
+import { zoekParams, naarPlaat, Discogs, exemplaarVan, vindInCollectie, gewoneTekst } from '../js/discogs.js';
 import { leesAntwoord, schoonRuggen, leesRuggen, zetSdkLader, RUGGEN_SCHEMA, verzoekVoor, NIVEAUS } from '../js/herkenning.js';
-import { verwerkRuggen, identificeer, kies, teSynchroniseren } from '../js/scan.js';
+import { verwerkRuggen, identificeer, kies, teSynchroniseren, neemOver, koppelExemplaar } from '../js/scan.js';
 
 // ---------- Beeld ----------
 test('Afronden zoals de API: helften naar het even getal', () => {
@@ -189,9 +189,92 @@ test('Discogs: toevoegen slaat over wat al in de collectie staat', async () => {
   ]);
   const d = new Discogs('t', haal);
   d.laatste = -Infinity;
-  assert.deepEqual(await d.voegToe(5), { instanceId: 99, nieuw: false });
-  assert.deepEqual(await d.voegToe(6), { instanceId: 100, nieuw: true });
+  assert.deepEqual(await d.voegToe(5), { instanceId: 99, mapId: undefined, nieuw: false });
+  assert.deepEqual(await d.voegToe(6), { instanceId: 100, mapId: 1, nieuw: true });
   assert.equal(log.filter((l) => l.methode === 'POST').length, 1);
+});
+
+// Een exemplaar zoals Discogs het in de collectie geeft.
+const ruw = (instanceId, id, masterId, rating = 0, notitie = '') => ({
+  instance_id: instanceId, id, folder_id: 1, rating,
+  notes: notitie ? [{ field_id: 3, value: notitie }] : [],
+  basic_information: { id, master_id: masterId, title: 'Autobahn', year: 1974, artists: [{ name: 'Kraftwerk (2)' }], labels: [{ name: 'Philips', catno: '6305 231' }], cover_image: 'h.jpg' },
+});
+
+test('Discogs: exemplaar uit de collectie met beoordeling en notitie', () => {
+  const e = exemplaarVan(ruw(11, 7, 70, 4, 'Mooie persing'), 3);
+  assert.deepEqual(e, { instanceId: 11, releaseId: 7, masterId: 70, mapId: 1, rating: 4, notitie: 'Mooie persing', artiest: 'Kraftwerk', titel: 'Autobahn', jaar: 1974, label: 'Philips', catno: '6305 231', hoes: 'h.jpg' });
+  assert.equal(exemplaarVan(ruw(11, 7, 70, 0, 'x'), 9).notitie, '');
+});
+
+test('Discogs: plaat vinden in de eigen collectie, eerst de persing, dan het album', () => {
+  const col = [exemplaarVan(ruw(1, 7, 70)), exemplaarVan(ruw(2, 8, 70)), exemplaarVan(ruw(3, 9, 90))];
+  assert.equal(vindInCollectie(col, { discogsId: 8, masterId: 70 }).instanceId, 2);
+  assert.equal(vindInCollectie(col, { discogsId: 5, masterId: 70 }).instanceId, 1);
+  assert.equal(vindInCollectie(col, { discogsId: 5, masterId: 70 }, new Set([1])).instanceId, 2);
+  assert.equal(vindInCollectie(col, { discogsId: 5, masterId: null }), null);
+});
+
+test('Bestaande Discogs-beoordeling en notitie overnemen, maar niet over een eigen keuze heen', () => {
+  const ex = exemplaarVan(ruw(1, 7, 70, 4, 'Kras op kant B'), 3);
+  const p = { id: 'a' };
+  assert.equal(neemOver(p, ex), true);
+  assert.equal(p.rating, 4);
+  assert.equal(p.notitie, 'Kras op kant B');
+  const q = { id: 'b', rating: 0, notitie: '' };
+  neemOver(q, ex);
+  assert.equal(q.rating, 0);
+  assert.equal(q.notitie, '');
+});
+
+test('Herkende plaat die als andere persing al in de collectie staat: die persing wordt het', () => {
+  const ex = exemplaarVan(ruw(21, 8, 70, 5), 3);
+  const p = koppelExemplaar({ id: 'a', status: 'herkend', discogsId: 7, masterId: 70, artiest: 'Kraftwerk', titel: 'Autobahn', jaar: 1975 }, ex);
+  assert.equal(p.discogsId, 8);
+  assert.equal(p.discogsInstanceId, 21);
+  assert.equal(p.discogsMapId, 1);
+  assert.equal(p.discogsDoorApp, false);
+  assert.equal(p.rating, 5);
+  assert.equal(p.jaar, 1974);
+  assert.deepEqual(teSynchroniseren([p]), []);
+});
+
+test('Discogs: hele collectie over meerdere pagina\'s, met notitieveld', async () => {
+  const { haal, log } = nepFetch([
+    ['/oauth/identity', { username: 'tester' }],
+    ['/collection/fields', { fields: [{ id: 1, name: 'Media Condition', type: 'dropdown' }, { id: 3, name: 'Notes', type: 'textarea' }] }],
+    ['&page=1', { pagination: { pages: 2 }, releases: [ruw(1, 7, 70, 3, 'a')] }],
+    ['&page=2', { pagination: { pages: 2 }, releases: [ruw(2, 8, 80)] }],
+  ]);
+  const d = new Discogs('t', haal);
+  d.laatste = -Infinity;
+  const col = await d.collectie();
+  assert.deepEqual(col.map((e) => [e.instanceId, e.rating, e.notitie]), [[1, 3, 'a'], [2, 0, '']]);
+  assert.equal(log.filter((l) => l.url.includes('/collection/folders/0/releases')).length, 2);
+});
+
+test('Discogs: beoordeling en notitie naar het juiste exemplaar', async () => {
+  const log = [];
+  const haal = async (url, opties = {}) => {
+    log.push({ url, methode: opties.method ?? 'GET', body: opties.body });
+    if (url.includes('/oauth/identity')) return { ok: true, status: 200, json: async () => ({ username: 'tester' }) };
+    if (url.includes('/collection/fields')) return { ok: true, status: 200, json: async () => ({ fields: [{ id: 3, name: 'Notes', type: 'textarea' }] }) };
+    return { ok: true, status: 204, json: async () => null };
+  };
+  const d = new Discogs('t', haal);
+  d.laatste = -Infinity;
+  const ex = { mapId: 1, releaseId: 7, instanceId: 11 };
+  await d.zetBeoordeling(ex, 4);
+  await d.zetNotitie(ex, 'Kras op kant B');
+  const posts = log.filter((l) => l.methode === 'POST');
+  assert.match(posts[0].url, /\/users\/tester\/collection\/folders\/1\/releases\/7\/instances\/11$/);
+  assert.deepEqual(JSON.parse(posts[0].body), { rating: 4 });
+  assert.match(posts[1].url, /\/instances\/11\/fields\/3\?value=Kras/);
+  assert.deepEqual(JSON.parse(posts[1].body), { value: 'Kras op kant B' });
+});
+
+test('Discogs-opmaak in een profiel wordt gewone tekst', () => {
+  assert.equal(gewoneTekst('Founded by [a=Ralf Hütter] and [a123] on [l=Philips]. [b]Krautrock[/b] [url=http://x]site[/url]'), 'Founded by Ralf Hütter and  on Philips. Krautrock site');
 });
 
 // ---------- Herkenning ----------

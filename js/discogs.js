@@ -28,6 +28,7 @@ export function naarPlaat(k) {
   const { artiest, titel } = splitsDiscogsTitel(k.title);
   return {
     discogsId: k.id,
+    masterId: k.master_id || null,
     artiest,
     titel,
     jaar: Number(k.year) || null,
@@ -39,6 +40,46 @@ export function naarPlaat(k) {
     hoes: k.cover_image || k.thumb || '',
     discogsUrl: k.uri ? `https://www.discogs.com${k.uri}` : '',
   };
+}
+
+// Een exemplaar uit de eigen collectie, met de beoordeling (0 = geen) en de notitie.
+export function exemplaarVan(r, notitieVeld = null) {
+  const b = r.basic_information ?? {};
+  const notitie = (r.notes ?? []).find((n) => n.field_id === notitieVeld)?.value ?? '';
+  const naam = (a) => String(a.name ?? '').replace(/ \(\d+\)$/, '');
+  return {
+    instanceId: r.instance_id,
+    releaseId: r.id ?? b.id,
+    masterId: b.master_id || null,
+    mapId: r.folder_id,
+    rating: r.rating || 0,
+    notitie,
+    artiest: (b.artists ?? []).map(naam).join(', '),
+    titel: b.title ?? '',
+    jaar: b.year || null,
+    label: b.labels?.[0]?.name ?? '',
+    catno: b.labels?.[0]?.catno ?? '',
+    hoes: b.cover_image || b.thumb || '',
+  };
+}
+
+// Een plaat in de eigen collectie zoeken: eerst precies deze persing, dan een
+// andere persing van hetzelfde album (master). Exemplaren die al bij een andere
+// plaat horen (bezet: instance-id's), tellen niet mee.
+export function vindInCollectie(collectie, { discogsId, masterId }, bezet = new Set()) {
+  const vrij = collectie.filter((e) => !bezet.has(e.instanceId));
+  return vrij.find((e) => e.releaseId === discogsId) ?? (masterId ? vrij.find((e) => e.masterId === masterId) : null) ?? null;
+}
+
+// Discogs-opmaak in een profieltekst ([a=Naam], [l123], [b]…[/b], [url=…]tekst[/url]) naar gewone tekst.
+export function gewoneTekst(tekst = '') {
+  return String(tekst)
+    .replace(/\[(?:a|l|m|r)=([^\]]+)\]/g, '$1')
+    .replace(/\[(?:a|l|m|r)\d+\]/g, '')
+    .replace(/\[url=[^\]]*\]([^[]*)\[\/url\]/g, '$1')
+    .replace(/\[\/?[a-z]+\]/gi, '')
+    .replace(/\r/g, '')
+    .trim();
 }
 
 const wacht = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -95,6 +136,64 @@ export class Discogs {
     return [];
   }
 
+  // De hele eigen collectie (alle mappen), 100 per verzoek.
+  async collectie() {
+    const gebruiker = encodeURIComponent(await this.identiteit());
+    const veld = await this.notitieVeld().catch(() => null);
+    const uit = [];
+    for (let pagina = 1; pagina <= 100; pagina++) {
+      const json = await this.verzoek(`/users/${gebruiker}/collection/folders/0/releases?per_page=100&page=${pagina}`);
+      for (const r of json.releases ?? []) uit.push(exemplaarVan(r, veld));
+      if (pagina >= (json.pagination?.pages ?? 1)) break;
+    }
+    return uit;
+  }
+
+  // Het id van het notitieveld ("Notes") in de collectie.
+  async notitieVeld() {
+    if (this.veld === undefined) {
+      const gebruiker = encodeURIComponent(await this.identiteit());
+      const json = await this.verzoek(`/users/${gebruiker}/collection/fields`);
+      const velden = json.fields ?? [];
+      const veld = velden.find((v) => /^notes$/i.test(v.name)) ?? velden.find((v) => v.type === 'textarea');
+      this.veld = veld?.id ?? null;
+    }
+    return this.veld;
+  }
+
+  exemplaarPad(gebruiker, { mapId, releaseId, instanceId }) {
+    return `/users/${encodeURIComponent(gebruiker)}/collection/folders/${mapId}/releases/${releaseId}/instances/${instanceId}`;
+  }
+
+  // Beoordeling 0 (geen) tot 5 sterren.
+  async zetBeoordeling(exemplaar, rating) {
+    const gebruiker = await this.identiteit();
+    await this.verzoek(this.exemplaarPad(gebruiker, exemplaar), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rating: Math.max(0, Math.min(5, Math.round(rating))) }),
+    });
+  }
+
+  async zetNotitie(exemplaar, tekst) {
+    const veld = await this.notitieVeld();
+    if (veld == null) throw new Error('Geen notitieveld in Discogs');
+    const gebruiker = await this.identiteit();
+    await this.verzoek(`${this.exemplaarPad(gebruiker, exemplaar)}/fields/${veld}?${new URLSearchParams({ value: tekst })}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ value: tekst }),
+    });
+  }
+
+  release(id) {
+    return this.verzoek(`/releases/${id}`);
+  }
+
+  artiest(id) {
+    return this.verzoek(`/artists/${id}`);
+  }
+
   async inCollectie(releaseId) {
     const gebruiker = await this.identiteit();
     const json = await this.verzoek(`/users/${encodeURIComponent(gebruiker)}/collection/releases/${releaseId}`);
@@ -104,13 +203,13 @@ export class Discogs {
   // Voegt een plaat toe aan de map "Uncategorized" (1), tenzij hij er al in staat.
   async voegToe(releaseId) {
     const al = await this.inCollectie(releaseId);
-    if (al.length) return { instanceId: al[0].instance_id, nieuw: false };
+    if (al.length) return { instanceId: al[0].instance_id, mapId: al[0].folder_id, nieuw: false };
     const gebruiker = await this.identiteit();
     const json = await this.verzoek(
       `/users/${encodeURIComponent(gebruiker)}/collection/folders/1/releases/${releaseId}`,
       { method: 'POST' },
     );
-    return { instanceId: json.instance_id, nieuw: true };
+    return { instanceId: json.instance_id, mapId: 1, nieuw: true };
   }
 
   // Haalt een exemplaar uit de collectie, in welke map het inmiddels ook staat.

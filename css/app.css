@@ -323,11 +323,11 @@ button.pil { cursor: pointer; }
 .kaften { position: absolute; inset: 0; transform-style: preserve-3d; }
 /* Vooraan loopt de bak weg in de achtergrond */
 .bak::after {
-  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 18%; z-index: 2000; pointer-events: none;
-  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--bg) 75%, transparent) 40%, var(--bg));
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 7%; z-index: 2000; pointer-events: none;
+  background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--bg) 55%, transparent));
 }
 .kaft {
-  position: absolute; left: calc(50% - var(--kaft) / 2); bottom: 9%; width: var(--kaft);
+  position: absolute; left: calc(50% - var(--kaft) / 2); bottom: 7%; width: var(--kaft);
   transform-origin: 50% 100%; will-change: transform;
 }
 .kaft .hoes {
@@ -365,8 +365,8 @@ button.pil { cursor: pointer; }
 
 /* Kaart onder de bak: plek, titel en wat je kunt doen */
 .plekkaart {
-  position: relative; z-index: 1; margin: -6px 0 0; padding: 14px 16px;
-  background: var(--vlak); border-radius: 18px; box-shadow: 0 6px 18px var(--schaduw);
+  position: relative; z-index: 1; margin: 4px 0 0; padding: 14px 16px;
+  background: var(--vlak); border-radius: 18px; box-shadow: 0 1px 4px color-mix(in srgb, var(--schaduw) 60%, transparent);
 }
 .plekkaart .boven { display: flex; align-items: center; gap: 8px; color: var(--zacht); font-size: 13px; font-weight: 600; }
 .plekkaart .hoofd { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
@@ -560,4 +560,34 @@ body.plaatst #plekKaart { visibility: hidden; }
 .vakfoto .rand { fill: none; stroke: var(--accent); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
 
 /* Opzij bladeren: de bak loopt naar beneden weg, zodat de rij laag blijft en de voorste groter wordt */
-.bak:has(.kaften[data-richting="opzij"]) { perspective-origin: 50% 100%; }
+.bak:has(.kaften[data-richting="opzij"]) {
+  perspective-origin: 50% 100%;
+  --kaft: max(150px, min(70vw, calc(100svh - 420px - var(--pano)), 320px));
+}
+
+/* Plaatblad: tik op de hoes voor andere versies */
+.hoesknop { position: relative; flex: none; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 8px; }
+.hoesknop .versielabel { position: absolute; right: 6px; bottom: 6px; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--vlak) 88%, transparent); color: var(--ink); box-shadow: 0 1px 4px var(--schaduw); }
+.hoesknop .versielabel svg { width: 15px; height: 15px; }
+.versies { margin-top: 8px; }
+
+/* Sterren en opmerking */
+.beoordeling { display: flex; flex-direction: column; gap: 6px; margin: 12px 0 2px; }
+.sterren { display: flex; gap: 2px; }
+.ster { width: 38px; height: 38px; padding: 0; border: 0; background: none; cursor: pointer; font-size: 28px; line-height: 1; color: color-mix(in srgb, var(--zacht) 45%, transparent); }
+.ster.aan { color: #e8a317; }
+.notitie { width: 100%; resize: none; overflow: hidden; font: inherit; font-size: 15px; color: var(--ink); background: var(--bg); border: 1px solid var(--rand); border-radius: 12px; padding: 9px 12px; }
+.sterklein { color: #e8a317; letter-spacing: -1px; }
+
+/* Meer over de plaat */
+.plaatinfo h4 { margin: 16px 0 6px; font-size: 15px; }
+.feiten { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 14px 0 0; font-size: 14px; }
+.feiten dt { color: var(--zacht); }
+.feiten dd { margin: 0; }
+.nummers { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+.nummers li { display: flex; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--rand); }
+.nummers .pos { width: 2.2em; color: var(--zacht); flex: none; }
+.nummers .tit { flex: 1; }
+.nummers .duur { color: var(--zacht); font-variant-numeric: tabular-nums; }
+.profiel { font-size: 14px; line-height: 1.45; margin: 0; white-space: pre-line; cursor: pointer; }
+.profiel.kort { display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
