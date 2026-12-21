@@ -12,7 +12,8 @@
   <meta name="claude:search" content="Telefoon-app om een platencollectie te catalogiseren: kies een vak in de platenkast, kies een foto van de ruggen en Claude probeert alle platen in één keer te herkennen. Het vak verschijnt als brede fotostrook; slepen over de ruggen bladert door een 3D-platenbak met de hoezen. Een collectie met hoezen, zoeken, filters, sorteren en favorieten, en per vak in één oogopslag wat herkend is (groen) en wat niet. Licht, warm uiterlijk met oranje accent en een tabbalk onderin.">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="icon" href="favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="stylesheet" href="css/app.css">
   <script>
     // Herstel na een update: de browser kan een nieuwe pagina combineren met oude
@@ -46,6 +47,7 @@
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-woordmerk" viewBox="0 0 270 88"><g transform="translate(0 0) scale(0.875)"><path fill="#1D1D1A" fill-rule="evenodd" d="M96.20606020859168 37A48 48 0 1 0 98 50H92A42 42 0 1 1 89.93745109543173 37ZM85.70714214271425 37A38 38 0 1 0 87.3496987939662 57H81.22498999199199A32 32 0 1 1 79.24038303442688 37ZM74.7991935352745 37A28 28 0 1 0 77.11088342345192 57H70.8566536146142A22 22 0 1 1 67.74823934929884 37Z"/><path fill="#F45122" fill-rule="evenodd" d="M54 47H95V53H60L56 57H51V63H48.5V57H45V51Z"/><circle cx="94.6" cy="50" r="5.25" fill="#F45122" stroke="none" stroke-width="1"/><circle cx="94.6" cy="50" r="1.9" fill="#1D1D1A" stroke="none" stroke-width="1"/></g><g transform="translate(17 10.75) scale(1)"><path fill="none" stroke="#1D1D1A" stroke-width="5.25" d="M77.625 69V18M86.375 18V26.5M77.625 43.5A23.875 23.875 0 0 1 101.5 19.625H105.75M86.375 69V43.5A15.125 15.125 0 0 1 101.5 28.375H105.75"/><circle cx="133" cy="43.5" r="2.5" fill="#F45122"/><circle cx="133" cy="43.5" r="23.875" fill="none" stroke="#1D1D1A" stroke-width="5.25"/><circle cx="133" cy="43.5" r="15.125" fill="none" stroke="#1D1D1A" stroke-width="5.25"/><g transform="translate(189.5 43.5) scale(1)"><path fill="#1D1D1A" fill-rule="evenodd" d="M25.69047 6.5A26.5 26.5 0 1 0 24.22163 10.75L18.3303 10.75A21.25 21.25 0 1 1 21.2132 1.25H-17.70593A17.75 17.75 0 0 0 14.12445 10.75L6.37868 10.75A12.5 12.5 0 0 1 -10.67708 6.5Z"/><path fill="#1D1D1A" fill-rule="evenodd" d="M-17.60682 -2.25A17.75 17.75 0 0 1 17.60682 -2.25ZM-10 -7.5A12.5 12.5 0 0 1 10 -7.5Z"/></g><path fill="none" stroke="#1D1D1A" stroke-width="5.25" d="M225.625 69V26.75M234.375 69V26.75M216.5 29.375H228.25M231.75 29.375H251M216.5 20.625H228.25M231.75 20.625H251M225.625 20.625V17.625A19 19 0 0 1 244.625 -1.375H251M234.375 20.625V17.625A10.25 10.25 0 0 1 244.625 7.375H251"/></g></symbol>
     <symbol id="i-plaat" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="rgba(255,255,255,.18)" stroke-width=".8"/><circle cx="12" cy="12" r="3.4" fill="#e8483c"/><circle cx="12" cy="12" r="1" fill="#000"/></symbol>
     <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
     <symbol id="i-instel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
@@ -77,7 +79,7 @@
   </svg>
 
   <header class="balk">
-    <button id="naarKast" class="merk"><svg><use href="#i-plaat"/></svg><span>Groef</span></button>
+    <button id="naarKast" class="merk" aria-label="Groef"><svg><use href="#i-woordmerk"/></svg></button>
     <span class="ruimte"></span>
     <button id="discogsKnop" class="pilknop"><span class="stip"></span><span id="discogsLabel">Discogs<span class="extra"> koppelen</span></span><span id="syncTeller" class="teller" hidden></span></button>
     <button id="naarInstellingen" class="rond licht" aria-label="Instellingen"><svg><use href="#i-instel"/></svg></button>

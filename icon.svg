@@ -1,8 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="96" fill="#14110f"/>
-  <circle cx="256" cy="256" r="176" fill="#221d1a"/>
-  <circle cx="256" cy="256" r="150" fill="none" stroke="#3a322c" stroke-width="6"/>
-  <circle cx="256" cy="256" r="120" fill="none" stroke="#3a322c" stroke-width="6"/>
-  <circle cx="256" cy="256" r="64" fill="#f2b33d"/>
-  <circle cx="256" cy="256" r="10" fill="#14110f"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img"><title>Groef</title><rect x="0" y="0" width="120" height="120" rx="0" fill="#F8F7F3" stroke="none" stroke-width="1"/><g transform="translate(9 10) scale(1)"><path fill="#1D1D1A" fill-rule="evenodd" d="M96.20606020859168 37A48 48 0 1 0 98 50H92A42 42 0 1 1 89.93745109543173 37ZM85.70714214271425 37A38 38 0 1 0 87.3496987939662 57H81.22498999199199A32 32 0 1 1 79.24038303442688 37ZM74.7991935352745 37A28 28 0 1 0 77.11088342345192 57H70.8566536146142A22 22 0 1 1 67.74823934929884 37Z"/><path fill="#F45122" fill-rule="evenodd" d="M54 47H95V53H60L56 57H51V63H48.5V57H45V51Z"/><circle cx="94.6" cy="50" r="5.25" fill="#F45122" stroke="none" stroke-width="1"/><circle cx="94.6" cy="50" r="1.9" fill="#1D1D1A" stroke="none" stroke-width="1"/></g></svg>

@@ -2,7 +2,6 @@
 
 ## Open
 - **LP-40** OpenAI alleen getest met een nagebootste API: controleren met een echte sleutel en de herkenning per model vergelijken (samen met LP-16).
-- **LP-38** (zelf) Logo: plaat en arm vormen samen een G. Vier voorstellen gemaakt; na de keuze het app-icoon en de kop aanpassen.
 - **LP-32** Sterren of notitie later in Discogs gewijzigd: de app neemt die niet over zolang hij er zelf al een heeft.
 - **LP-24** Twee exemplaren van dezelfde plaat: bij opnieuw scannen kan de tweede nu als "verhuisd" worden gezien.
 - **LP-18** Herkenning per strook testen met een echte API-sleutel op vak 1 en vak 2: hoeveel ruggen goed gelezen, per niveau (samen met LP-16).
@@ -18,6 +17,7 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-38** (zelf) Nieuw logo (editie D8): woordmerk in de kop, beeldmerk als app-icoon (SVG, PNG 192/512, beginschermicoon 180, favicon) en nieuwe kleuren in het manifest.
 - **LP-41** (zelf) Een plaat die de app aan Discogs toevoegde, blijft daar staan zolang een andere plaat in de app hetzelfde exemplaar nog gebruikt (bijvoorbeeld bij een proefvak met dezelfde foto); de andere plaat neemt het over.
 - **LP-39** (zelf) OpenAI-sleutel en vier OpenAI-modellen (GPT-6 Luna, 6.1 Terra, 6.2 Sol, 6.3 Astra) naast Claude voor de herkenning, via de Responses API met hetzelfde JSON-schema. Kosten per model bijgehouden uit de tokens die Claude en OpenAI terugmelden (Instellingen → Kosten), met de laatste tien verzoeken.
 - **LP-20** (zelf) De app heet Groef (titel, kop, beginscherm, export). Database, cache en adres van de site blijven gelijk, zodat platen en koppelingen blijven werken.
