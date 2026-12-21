@@ -1277,3 +1277,57 @@ test('Een ingevoegde plaat naast platen zonder plek op de foto krijgt ook geen p
   assert.equal(nieuw.rugBox, undefined);
   assert.equal(nieuw.fotoId, undefined);
 });
+
+test('Verwerken extra foto: bij "niet verhuizen" blijven platen uit een ander vak staan en komt er een nieuwe bij', async () => {
+  const platen = [bekend('z', 'Can', 'Tago Mago', { vakId: '3-3', positie: 4 })];
+  const ruggen = [{ x_links: 0, x_rechts: 10, ...gelezen('Can', 'Tago Mago') }];
+  let gevraagd = null;
+  const r = await verwerkRuggen({
+    foto: { id: 'f' }, ruggen, vakId: '0-0', platen, discogs: null, nieuwId: () => 'n',
+    bijVerhuizen: async (info) => { gevraagd = info; return false; },
+  });
+  assert.deepEqual(gevraagd, { aantal: 1, vanVakken: ['3-3'] });
+  assert.equal(r.verhuisd.length, 0);
+  assert.equal(r.nieuwe.length, 1);
+  assert.equal(platen[0].vakId, '3-3');
+  assert.equal(platen[0].verhuisdVan, undefined);
+});
+
+test('Verwerken extra foto: zonder platen uit een ander vak wordt er niets gevraagd', async () => {
+  const platen = [bekend('z', 'Can', 'Tago Mago', { vakId: '0-0', positie: 4, nietGezien: true })];
+  const ruggen = [{ x_links: 0, x_rechts: 10, ...gelezen('Can', 'Tago Mago') }];
+  let gevraagd = false;
+  const r = await verwerkRuggen({
+    foto: { id: 'f' }, ruggen, vakId: '0-0', platen, discogs: null, nieuwId: () => 'n',
+    bijVerhuizen: async () => { gevraagd = true; return false; },
+  });
+  assert.equal(gevraagd, false);
+  assert.deepEqual(r.verhuisd.map((p) => p.id), ['z']);
+});
+
+test('Annuleren bij de vraag laat alles zoals het was', async () => {
+  const platen = [bekend('z', 'Can', 'Tago Mago', { vakId: '3-3', positie: 4 })];
+  const ruggen = [{ x_links: 0, x_rechts: 10, ...gelezen('Can', 'Tago Mago') }];
+  const annuleer = async () => { throw Object.assign(new Error('Geannuleerd'), { geannuleerd: true }); };
+  await assert.rejects(verwerkRuggen({ foto: { id: 'f' }, ruggen, vakId: '0-0', platen, discogs: null, nieuwId: () => 'n', bijVerhuizen: annuleer }), { geannuleerd: true });
+  assert.equal(platen[0].vakId, '3-3');
+  assert.equal(platen.length, 1);
+});
+
+test('Verwerken opnieuw: bij "niet verhuizen" blijft een plaat uit een ander vak staan', async () => {
+  const { verwerkOpnieuw } = await import('../js/scan.js');
+  const platen = [
+    bekend('a', 'Caravan', 'Waterloo Lily', { positie: 0 }),
+    bekend('z', 'Can', 'Tago Mago', { vakId: '3-3', positie: 4 }),
+  ];
+  const ruggen = [
+    { x_links: 0, x_rechts: 10, ...gelezen('Can', 'Tago Mago') },
+    { x_links: 10, x_rechts: 20, ...gelezen('Caravan', 'Waterloo Lily') },
+  ];
+  let n = 0;
+  const r = await verwerkOpnieuw({ foto: { id: 'f2' }, ruggen, vakId: '0-0', platen, discogs: null, nieuwId: () => `n${n++}`, bijVerhuizen: async () => false });
+  assert.equal(r.verhuisd.length, 0);
+  assert.equal(r.nieuwe.length, 1);
+  assert.equal(platen[1].vakId, '3-3');
+  assert.equal(r.nietGezien.length, 0);
+});
