@@ -3,7 +3,7 @@ import * as db from './db.js';
 import { kiesOpslag, bewaarFoto, haalFoto, vraagBlijvendeOpslag } from './opslag.js';
 import { alsArtifact } from './omgeving.js';
 import { naarJpeg, voorbereidStroken } from './beeld.js';
-import { leesRuggen, leesHoes } from './herkenning.js';
+import { leesRuggen, leesHoes, zetKostenTeller, OPENAI_MODELLEN } from './herkenning.js';
 import { Discogs, naarPlaat, vindInCollectie, gewoneTekst } from './discogs.js';
 import { verwerkRuggen, verwerkOpnieuw, identificeer, kies, teSynchroniseren, plakPlaten, buurNa, neemOver, koppelExemplaar } from './scan.js';
 import { kastVan, ruimOp, naamVan, voorstelNaam, nieuwVak, hernoemVak, zonderVak, verhuisVak, platenInVak, plekInVak, verschuif, plaatsIn } from './kast.js';
@@ -28,6 +28,8 @@ const icoon = (naam) => `<svg><use href="#i-${naam}"/></svg>`;
 const opslag = {
   get claude() { return localStorage.getItem('lp.claude') ?? ''; },
   set claude(v) { localStorage.setItem('lp.claude', v.trim()); },
+  get openai() { return localStorage.getItem('lp.openai') ?? ''; },
+  set openai(v) { localStorage.setItem('lp.openai', v.trim()); },
   get discogs() { return localStorage.getItem('lp.discogs') ?? ''; },
   set discogs(v) { localStorage.setItem('lp.discogs', v.trim()); },
   get auto() { return localStorage.getItem('lp.auto') !== '0'; },
@@ -87,6 +89,77 @@ function spotify() {
   return spotifyClient;
 }
 const spotifyGekoppeld = () => !!spotify()?.gekoppeld;
+
+const sleutels = () => ({ claude: opslag.claude, openai: opslag.openai });
+
+// ---------- Kosten van de herkenning ----------
+// Per model: aantal verzoeken, tokens en dollars; plus de laatste verzoeken.
+const MODELNAMEN = {
+  'claude-haiku-5-5': 'Claude Haiku 5.5',
+  'claude-sonnet-5-5': 'Claude Sonnet 5.5',
+  'claude-opus-5-5': 'Claude Opus 5.5',
+  ...Object.fromEntries(Object.entries(OPENAI_MODELLEN).map(([id, m]) => [id, m.naam])),
+};
+function leesKosten() {
+  try {
+    return JSON.parse(localStorage.getItem('lp.kosten')) ?? null;
+  } catch {
+    return null;
+  }
+}
+function telKosten(k) {
+  const kosten = leesKosten() ?? { sinds: Date.now(), perModel: {}, laatste: [] };
+  const m = (kosten.perModel[k.model] ??= { verzoeken: 0, foto: 0, hoes: 0, invoer: 0, uitvoer: 0, dollar: 0, onbekend: 0 });
+  m.verzoeken += 1;
+  if (k.soort === 'hoes') m.hoes += 1;
+  else m.foto += 1;
+  m.invoer += k.invoer;
+  m.uitvoer += k.uitvoer;
+  if (k.dollar == null) m.onbekend += 1;
+  else m.dollar += k.dollar;
+  kosten.laatste = [{ model: k.model, soort: k.soort, dollar: k.dollar, tijd: k.tijd }, ...kosten.laatste].slice(0, 10);
+  localStorage.setItem('lp.kosten', JSON.stringify(kosten));
+  verversKosten();
+}
+const dollars = (n) => (n == null ? '?' : `$${n.toLocaleString('nl-NL', { minimumFractionDigits: n < 0.1 ? 4 : 2, maximumFractionDigits: n < 0.1 ? 4 : 2 })}`);
+function verversKosten() {
+  const doos = $('#kostenOverzicht');
+  if (!doos) return;
+  const kosten = leesKosten();
+  const modellen = Object.entries(kosten?.perModel ?? {});
+  $('#kostenWissen').hidden = !modellen.length;
+  if (!modellen.length) {
+    doos.replaceChildren(maak('p', 'sub', 'Nog niets herkend.'));
+    return;
+  }
+  const tabel = maak('table', 'kosten');
+  const kop = maak('tr');
+  for (const t of ['Model', "Foto's", 'Per foto', 'Totaal']) kop.append(maak('th', null, t));
+  tabel.append(kop);
+  let totaal = 0;
+  for (const [model, m] of modellen.sort((a, b) => b[1].dollar - a[1].dollar)) {
+    totaal += m.dollar;
+    const rij = maak('tr');
+    const bekend = m.verzoeken - m.onbekend;
+    rij.append(
+      maak('td', null, MODELNAMEN[model] ?? model),
+      maak('td', null, m.hoes ? `${m.foto} + ${m.hoes} hoes` : String(m.foto)),
+      maak('td', null, bekend ? dollars(m.dollar / bekend) : '?'),
+      maak('td', null, dollars(m.dollar)),
+    );
+    tabel.append(rij);
+  }
+  const voet = maak('tr', 'totaal');
+  voet.append(maak('td', null, 'Samen'), maak('td'), maak('td'), maak('td', null, dollars(totaal)));
+  tabel.append(voet);
+  const laatste = maak('ul', 'laatste');
+  for (const l of kosten.laatste ?? []) {
+    const tijd = new Date(l.tijd).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    laatste.append(maak('li', null, `${tijd} · ${MODELNAMEN[l.model] ?? l.model} · ${l.soort === 'hoes' ? 'hoes' : 'vakfoto'} · ${dollars(l.dollar)}`));
+  }
+  const sinds = new Date(kosten.sinds).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' });
+  doos.replaceChildren(tabel, maak('p', 'sub', `Sinds ${sinds}, berekend uit de tokens die de diensten terugmelden.`), laatste);
+}
 
 let discogsClient = null;
 function discogs() {
@@ -475,7 +548,7 @@ async function verwerkRugFoto(jpeg, vak, modus = 'erbij') {
     // Eerst de randen in de foto zelf; dan leest het model per rug.
     const stroken = await voorbereidStroken(jpeg);
     if (stroken) foto.bereik = stroken.bereik;
-    return leesRuggen(opslag.claude, jpeg, opslag.niveau, stroken);
+    return leesRuggen(sleutels(), jpeg, opslag.niveau, stroken);
   })();
   lezing.catch(() => {});
   keten = keten.then(async () => {
@@ -539,7 +612,7 @@ async function verwerkHoes(jpeg, plaatId) {
   plaat.status = 'bezig';
   await bewaarPlaten([plaat]);
   try {
-    const gelezen = await leesHoes(opslag.claude, jpeg, opslag.niveau);
+    const gelezen = await leesHoes(sleutels(), jpeg, opslag.niveau);
     const vorigeId = plaat.discogsId;
     const vorigeInstance = plaat.discogsInstanceId;
     await identificeer(plaat, { ...gelezen, tekst: `${gelezen.artiest} ${gelezen.titel}`, leesbaarheid: gelezen.zekerheid === 'laag' ? 'matig' : 'goed' }, discogs());
@@ -1931,6 +2004,7 @@ function openVakMenu(id) {
 // ---------- Instellingen ----------
 function renderInstellingen() {
   $('#claudeSleutel').value = opslag.claude;
+  $('#openaiSleutel').value = opslag.openai;
   $('#discogsToken').value = opslag.discogs;
   $('#autoDiscogs').checked = opslag.auto;
   for (const r of document.querySelectorAll('input[name="niveau"]')) r.checked = r.value === opslag.niveau;
@@ -2116,6 +2190,13 @@ function start() {
 
   // Instellingen
   $('#claudeSleutel').onchange = (e) => { opslag.claude = e.target.value; };
+  $('#openaiSleutel').onchange = (e) => { opslag.openai = e.target.value; };
+  $('#kostenWissen').onclick = () => {
+    localStorage.removeItem('lp.kosten');
+    verversKosten();
+  };
+  zetKostenTeller(telKosten);
+  verversKosten();
   for (const r of document.querySelectorAll('input[name="niveau"]')) {
     r.onchange = () => { if (r.checked) opslag.niveau = r.value; };
   }
@@ -2170,7 +2251,7 @@ function start() {
   verversSyncTeller();
   verversDiscogsKnop();
   verversSpotify();
-  if (!opslag.claude && !alsArtifact()) toonScherm('instellingen');
+  if (!opslag.claude && !opslag.openai && !alsArtifact()) toonScherm('instellingen');
   else toonScherm('kast');
   spotifyTerug();
   laadPlaten();

@@ -1,6 +1,7 @@
 # Backlog
 
 ## Open
+- **LP-40** OpenAI alleen getest met een nagebootste API: controleren met een echte sleutel en de herkenning per model vergelijken (samen met LP-16).
 - **LP-38** (zelf) Logo: plaat en arm vormen samen een G. Vier voorstellen gemaakt; na de keuze het app-icoon en de kop aanpassen.
 - **LP-32** Sterren of notitie later in Discogs gewijzigd: de app neemt die niet over zolang hij er zelf al een heeft.
 - **LP-24** Twee exemplaren van dezelfde plaat: bij opnieuw scannen kan de tweede nu als "verhuisd" worden gezien.
@@ -17,6 +18,7 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-39** (zelf) OpenAI-sleutel en vier OpenAI-modellen (GPT-6 Luna, 6.1 Terra, 6.2 Sol, 6.3 Astra) naast Claude voor de herkenning, via de Responses API met hetzelfde JSON-schema. Kosten per model bijgehouden uit de tokens die Claude en OpenAI terugmelden (Instellingen → Kosten), met de laatste tien verzoeken.
 - **LP-20** (zelf) De app heet Groef (titel, kop, beginscherm, export). Database, cache en adres van de site blijven gelijk, zodat platen en koppelingen blijven werken.
 - **LP-34** Spotify getest met het echte account: koppelen, album vinden en direct openen werken (na LP-37).
 - **LP-37** (zelf) Spotify-zoeken gaf "403 Insufficient client scope": Spotify weigert sinds kort market=from_token. Nu een vast land (NL) en bij het koppelen de scope user-read-private; een oud token zonder die scope vraagt om opnieuw koppelen.

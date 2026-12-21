@@ -7,7 +7,7 @@ import { normaliseer, gelijkenis, splitsDiscogsTitel, scoreKandidaat, statusVoor
 import { vakNaam, alleVakken, platenInVak, volgendePositie, plekInVak, verschuif, kastVan, ruimOp, naamVan, voorstelNaam, nieuwVak, hernoemVak, zonderVak, verhuisVak } from '../js/kast.js';
 import { zoek, facetten, decennium } from '../js/zoeken.js';
 import { zoekParams, naarPlaat, Discogs, exemplaarVan, vindInCollectie, gewoneTekst } from '../js/discogs.js';
-import { leesAntwoord, schoonRuggen, leesRuggen, zetSdkLader, RUGGEN_SCHEMA, verzoekVoor, NIVEAUS } from '../js/herkenning.js';
+import { leesAntwoord, schoonRuggen, leesRuggen, leesHoes, zetSdkLader, zetFetch, zetKostenTeller, RUGGEN_SCHEMA, HOES_SCHEMA, verzoekVoor, NIVEAUS, OPENAI_MODELLEN, openaiVerzoek, leesOpenAI, kostenVan, aanbiederVan } from '../js/herkenning.js';
 import { verwerkRuggen, identificeer, kies, teSynchroniseren, neemOver, koppelExemplaar } from '../js/scan.js';
 import { draaiDigitaal, aantalGedraaid, meestGedraaid as meestGedraaidSoort, DIGITAAL_PAUZE } from '../js/kaft.js';
 import * as sp from '../js/spotify.js';
@@ -1073,4 +1073,101 @@ test('Spotify-link plakken: album-id uit een gedeelde link, ook met tekst eromhe
 test('Spotify: een token zonder scope (van voor eind 2026) vraagt om opnieuw koppelen', () => {
   assert.equal(new sp.Spotify(spotifyOpslag({ toegang: 'A', ververs: 'R', verloopt: 0 })).gekoppeld, false);
   assert.equal(new sp.Spotify(spotifyOpslag({ toegang: 'A', ververs: 'R', verloopt: 0, scope: 'user-read-private' })).gekoppeld, true);
+});
+
+// ---------- OpenAI en kosten ----------
+test('OpenAI: verzoek met foto als data-URL, strikt JSON-schema en redeneerniveau', () => {
+  const v = openaiVerzoek('gpt-6-luna', [{ beeld: 'QUJD' }, { tekst: 'lees' }], RUGGEN_SCHEMA);
+  assert.equal(v.model, 'gpt-6-luna');
+  assert.deepEqual(v.input[0].content[0], { type: 'input_image', image_url: 'data:image/jpeg;base64,QUJD', detail: 'high' });
+  assert.deepEqual(v.input[0].content[1], { type: 'input_text', text: 'lees' });
+  assert.equal(v.text.format.type, 'json_schema');
+  assert.equal(v.text.format.strict, true);
+  assert.equal(v.text.format.schema, RUGGEN_SCHEMA);
+  assert.equal(v.reasoning.effort, 'medium');
+  assert.equal(v.store, false);
+  assert.deepEqual(Object.keys(OPENAI_MODELLEN), ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-sol', 'gpt-6.3-astra']);
+  assert.equal(aanbiederVan('gpt-6.2-sol'), 'openai');
+  assert.equal(aanbiederVan('zuinig'), 'claude');
+});
+
+test('OpenAI: schema\'s zijn geschikt voor strict (alles verplicht, geen extra velden)', () => {
+  const controleer = (schema) => {
+    if (schema.type === 'object') {
+      assert.equal(schema.additionalProperties, false);
+      assert.deepEqual([...schema.required].sort(), Object.keys(schema.properties).sort());
+      Object.values(schema.properties).forEach(controleer);
+    }
+    if (schema.type === 'array') controleer(schema.items);
+  };
+  [RUGGEN_SCHEMA, STROKEN_SCHEMA, HOES_SCHEMA].forEach(controleer);
+});
+
+test('OpenAI: antwoord lezen, weigering en afgebroken antwoord', () => {
+  const ok = { status: 'completed', output: [{ type: 'reasoning' }, { type: 'message', content: [{ type: 'output_text', text: '{"ruggen":[]}' }] }] };
+  assert.deepEqual(leesOpenAI(ok), { ruggen: [] });
+  assert.throws(() => leesOpenAI({ status: 'completed', output: [{ type: 'message', content: [{ type: 'refusal', refusal: 'nee' }] }] }), /geweigerd/);
+  assert.throws(() => leesOpenAI({ status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, output: [] }), /afgebroken/);
+  assert.throws(() => leesOpenAI({ status: 'completed', output: [] }), /Leeg/);
+});
+
+test('Kosten uit het gebruik: Claude en OpenAI, met cache en onbekend model', () => {
+  const c = kostenVan('claude-opus-5-5', { input_tokens: 5000, output_tokens: 10000, cache_read_input_tokens: 0 });
+  assert.equal(c.invoer, 5000);
+  assert.equal(c.uitvoer, 10000);
+  assert.ok(Math.abs(c.dollar - (5000 * 4 + 10000 * 20) / 1e6) < 1e-9);
+  // OpenAI: input_tokens telt de gecachte mee.
+  const o = kostenVan('gpt-6.2-sol-2026-11-01', { input_tokens: 3000, input_tokens_details: { cached_tokens: 1000 }, output_tokens: 2000 });
+  assert.ok(Math.abs(o.dollar - (2000 * 2 + 1000 * 0.1 + 2000 * 10) / 1e6) < 1e-9);
+  assert.equal(o.model, 'gpt-6.2-sol');
+  assert.equal(kostenVan('gpt-6-luna', { input_tokens: 1e6, output_tokens: 1e6 }).dollar, 0.6);
+  assert.equal(kostenVan('iets-anders', { input_tokens: 10, output_tokens: 10 }).dollar, null);
+});
+
+test('OpenAI: ruggen lezen via fetch, kosten gemeld, fouten in gewone taal', async () => {
+  const verzoeken = [];
+  const gemeld = [];
+  zetKostenTeller((k) => gemeld.push(k));
+  zetFetch(async (url, init) => {
+    verzoeken.push({ url, init });
+    return { ok: true, status: 200, json: async () => ({ model: 'gpt-6-luna', status: 'completed', usage: { input_tokens: 1200, output_tokens: 800 }, output: [{ type: 'message', content: [{ type: 'output_text', text: '{"ruggen":[{"x_links":10,"x_rechts":40,"tekst":"X","artiest":"A","titel":"T","catalogusnummer":"","label":"","jaar":"","genre":"","leesbaarheid":"goed"}]}' }] }] }) };
+  });
+  try {
+    const r = await leesRuggen({ claude: '', openai: 'sk-test' }, { base64: 'QUJD', breedte: 800, hoogte: 600 }, 'gpt-6-luna');
+    assert.equal(r.length, 1);
+    assert.equal(verzoeken[0].url, 'https://api.openai.com/v1/responses');
+    assert.equal(verzoeken[0].init.headers.Authorization, 'Bearer sk-test');
+    assert.equal(JSON.parse(verzoeken[0].init.body).model, 'gpt-6-luna');
+    assert.equal(gemeld[0].model, 'gpt-6-luna');
+    assert.equal(gemeld[0].soort, 'ruggen');
+    assert.ok(gemeld[0].dollar > 0);
+    await assert.rejects(leesRuggen({ claude: 'x', openai: '' }, { base64: 'Q', breedte: 1, hoogte: 1 }, 'gpt-6-luna'), /OpenAI API-sleutel/);
+    zetFetch(async () => ({ ok: false, status: 401, json: async () => ({ error: { message: 'Incorrect API key' } }) }));
+    await assert.rejects(leesHoes({ openai: 'fout' }, { base64: 'Q' }, 'gpt-6-luna'), /klopt niet/);
+    zetFetch(async () => ({ ok: false, status: 429, json: async () => ({ error: { code: 'insufficient_quota', message: 'quota' } }) }));
+    await assert.rejects(leesHoes({ openai: 'k' }, { base64: 'Q' }, 'gpt-6-luna'), /tegoed/);
+    zetFetch(async () => { throw new TypeError('Failed to fetch'); });
+    await assert.rejects(leesHoes({ openai: 'k' }, { base64: 'Q' }, 'gpt-6-luna'), /Geen verbinding met OpenAI/);
+  } finally {
+    zetKostenTeller(null);
+    zetFetch(null);
+  }
+});
+
+test('Claude: kosten gemeld met het model dat het antwoord gaf', async () => {
+  const gemeld = [];
+  zetKostenTeller((k) => gemeld.push(k));
+  class NepAnthropic {
+    constructor() {
+      this.beta = { messages: { create: async () => ({ model: 'claude-sonnet-5-5', usage: { input_tokens: 4000, output_tokens: 6000 }, stop_reason: 'end_turn', content: [{ type: 'text', text: '{"ruggen":[]}' }] }) } };
+    }
+  }
+  zetSdkLader(async () => ({ default: NepAnthropic }));
+  try {
+    await leesRuggen('sleutel', { base64: 'QUJD', breedte: 800, hoogte: 600 }, 'beste');
+    assert.equal(gemeld[0].model, 'claude-sonnet-5-5');
+    assert.ok(Math.abs(gemeld[0].dollar - (4000 * 2 + 6000 * 10) / 1e6) < 1e-9);
+  } finally {
+    zetKostenTeller(null);
+  }
 });

@@ -37,6 +37,9 @@ Web-app voor de telefoon om een platencollectie te catalogiseren:
 ## Instellen
 - **Claude API-sleutel**: maak er een aan in de Claude Console (console.anthropic.com → API keys).
 - **Herkenning**: Zuinig (Haiku, < €0,01 per vak), Gebalanceerd (Sonnet, standaard) of Beste (Opus, leest versleten ruggen het best).
+- **OpenAI API-sleutel** (optioneel): platform.openai.com → API keys. Daarmee kun je bij Herkenning ook GPT-6 Luna, 6.1 Terra,
+  6.2 Sol of 6.3 Astra kiezen. Onder *Kosten* staat per model wat de herkenning kostte, berekend uit de tokens die
+  Claude en OpenAI terugmelden (prijzen van december 2026, in dollars).
 - **Discogs-token**: discogs.com → Settings → Developers → *Generate new token*.
 - **Spotify**: Instellingen → Spotify → *Koppelen*, eenmalig inloggen. De app gebruikt de Client ID van de eigen
   Spotify-app (developer.spotify.com, redirect `https://bmerkus-web.github.io/LPcollector/`, de eigenaar staat bij
