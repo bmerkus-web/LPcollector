@@ -89,12 +89,22 @@ function rugTekstVan(p) {
   return normaliseer(p.rugTekst || `${p.artiest ?? ''} ${p.titel ?? ''}`);
 }
 
+// Staan er in beide teksten getallen, en zijn die niet dezelfde? Dan is het een
+// ander deel van een reeks ("Symfonie 4" tegenover "Symfonie 5").
+export function anderGetal(a, b) {
+  const getallen = (t) => [...new Set(normaliseer(t).match(/\d+/g) ?? [])].sort().join(' ');
+  const ga = getallen(a);
+  const gb = getallen(b);
+  return !!ga && !!gb && ga !== gb;
+}
+
 // Geeft 'ja', 'nee' of 'leeg' (beide onleesbaar: past, maar bewijst niets).
 function zelfdePlaat(oud, nieuw) {
   if (oud.discogsId && nieuw.discogsId) return oud.discogsId === nieuw.discogsId ? 'ja' : 'nee';
   const a = rugTekstVan(oud);
   const b = rugTekstVan(nieuw);
   if (!a && !b) return 'leeg';
+  if (anderGetal(a, b)) return 'nee';
   return gelijkenis(a, b) >= 0.8 ? 'ja' : 'nee';
 }
 

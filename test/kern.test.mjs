@@ -426,6 +426,97 @@ test('Verwerken: overlap overslaan, rest achteraan in het vak, status per rug', 
   assert.equal(foto.ruggen[2].plaatId, 'n1');
 });
 
+// Echte namen: lijkt-op rekent met lettertweetallen, dus "Artiest1" en "Artiest2" lijken te veel.
+const PLEK_NAMEN = [
+  ['Miles Davis', 'Kind of Blue'],
+  ['Kraftwerk', 'Autobahn'],
+  ['Joni Mitchell', 'Blue'],
+  ['Fela Kuti', 'Zombie'],
+  ['Talking Heads', 'Remain in Light'],
+  ['Nina Simone', 'Pastel Blues'],
+  ['Can', 'Tago Mago'],
+  ['Prince', 'Sign o the Times'],
+  ['Portishead', 'Dummy'],
+  ['Stevie Wonder', 'Innervisions'],
+  ['Björk', 'Homogenic'],
+];
+
+// Een vak van tien platen op foto f0; de nieuwe foto is verschoven en iets kleiner.
+function plekVak(handmatig = new Set()) {
+  return Array.from({ length: 10 }, (_, k) => ({
+    id: `p${k}`,
+    vakId: '1-2',
+    positie: k,
+    fotoId: 'f0',
+    rugBox: { x_links: 100 + 40 * k, x_rechts: 136 + 40 * k },
+    rugTekst: handmatig.has(k) ? '' : `${PLEK_NAMEN[k][0]} ${PLEK_NAMEN[k][1]}`.toUpperCase(),
+    artiest: PLEK_NAMEN[k][0],
+    titel: PLEK_NAMEN[k][1],
+    discogsId: 100 + k,
+    status: 'herkend',
+  }));
+}
+
+// Plaat k op de nieuwe foto: x' = 0,9 x - 250; onleesbaar als de rug leeg moet zijn.
+function plekRug(k, leeg = false) {
+  const x = 100 + 40 * k;
+  const r = { x_links: Math.round(0.9 * x - 250), x_rechts: Math.round(0.9 * (x + 36) - 250), catalogusnummer: '', label: '' };
+  if (leeg) return { ...r, tekst: '', artiest: '', titel: '', leesbaarheid: 'onleesbaar' };
+  return { ...r, tekst: `${PLEK_NAMEN[k][0]} ${PLEK_NAMEN[k][1]}`.toUpperCase(), artiest: PLEK_NAMEN[k][0], titel: PLEK_NAMEN[k][1], leesbaarheid: 'goed' };
+}
+
+test('Foto erbij: een onleesbare rug tussen leesbare buren wordt aan zijn plek herkend', async () => {
+  let teller = 0;
+  // Plaat 6 is met de hand ingevuld en de nieuwe foto kan die rug niet lezen.
+  const platen = plekVak(new Set([6]));
+  const ruggen = [4, 5, 6, 7, 8, 9].map((k) => plekRug(k, k === 6));
+  ruggen.push({ ...plekRug(10), tekst: 'NIEUW', artiest: 'Nieuw', titel: 'Plaat' });
+  const foto = { id: 'f1' };
+  const r = await verwerkRuggen({ foto, ruggen, vakId: '1-2', platen, discogs: nepDiscogs({}), nieuwId: () => `n${teller++}` });
+  assert.equal(r.nieuwe.length, 1);
+  assert.equal(r.nieuwe[0].titel, 'Plaat');
+  assert.equal(r.opPlek, 6);
+  assert.deepEqual(foto.ruggen.slice(0, 6).map((x) => x.plaatId), ['p4', 'p5', 'p6', 'p7', 'p8', 'p9']);
+  assert.equal(r.nieuwe[0].positie, 10);
+});
+
+test('Foto erbij: zonder genoeg leesbare ankers wordt er niets op plek gekoppeld', async () => {
+  let teller = 0;
+  const platen = plekVak();
+  const ruggen = [4, 5, 6].map((k) => plekRug(k, k !== 4));
+  const r = await verwerkRuggen({ foto: { id: 'f1' }, ruggen, vakId: '1-2', platen, discogs: nepDiscogs({}), nieuwId: () => `n${teller++}` });
+  assert.equal(r.opPlek, 0);
+  assert.equal(r.nieuwe.length, 3);
+});
+
+test('Foto erbij: een leesbare rug die de plek tegenspreekt blijft een nieuwe plaat', async () => {
+  let teller = 0;
+  const platen = plekVak();
+  const ruggen = [4, 5, 6, 7, 8, 9].map((k) => plekRug(k));
+  ruggen[2] = { ...ruggen[2], tekst: 'HEEL ANDERS', artiest: 'Iemand Anders', titel: 'Iets Anders' };
+  const r = await verwerkRuggen({ foto: { id: 'f1' }, ruggen, vakId: '1-2', platen, discogs: nepDiscogs({}), nieuwId: () => `n${teller++}` });
+  assert.equal(r.nieuwe.length, 1);
+  assert.equal(r.nieuwe[0].artiest, 'Iemand Anders');
+  assert.equal(r.opPlek, 5);
+});
+
+test('Foto erbij: een reeks bijna gelijke titels schuift de plek niet op', async () => {
+  let teller = 0;
+  const platen = Array.from({ length: 8 }, (_, k) => ({
+    id: `s${k}`, vakId: '1-2', positie: k, fotoId: 'f0',
+    rugBox: { x_links: 100 + 40 * k, x_rechts: 136 + 40 * k },
+    rugTekst: `BEETHOVEN SYMFONIE NR ${k + 1}`, artiest: 'Beethoven', titel: `Symfonie Nr ${k + 1}`, status: 'herkend',
+  }));
+  // Dezelfde foto, maar de eerste drie platen liggen buiten beeld en er komt een deel bij.
+  const ruggen = [3, 4, 5, 6, 7, 8].map((k) => ({
+    x_links: 100 + 40 * (k - 3), x_rechts: 136 + 40 * (k - 3), catalogusnummer: '', label: '',
+    tekst: `BEETHOVEN SYMFONIE NR ${k + 1}`, artiest: 'Beethoven', titel: `Symfonie Nr ${k + 1}`, leesbaarheid: 'goed',
+  }));
+  const r = await verwerkRuggen({ foto: { id: 'f1' }, ruggen, vakId: '1-2', platen, discogs: nepDiscogs({}), nieuwId: () => `n${teller++}` });
+  assert.equal(r.nieuwe.length, 1);
+  assert.equal(r.nieuwe[0].titel, 'Symfonie Nr 9');
+});
+
 test('Identificeren zonder Discogs gaat af op de leesbaarheid en neemt jaar en genre over', async () => {
   const p = await identificeer({}, { artiest: 'A', titel: 'B', jaar: '1972', genre: 'Jazz', leesbaarheid: 'matig' }, null);
   assert.equal(p.status, 'twijfel');

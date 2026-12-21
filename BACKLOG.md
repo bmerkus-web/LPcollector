@@ -1,7 +1,7 @@
 # Backlog
 
 ## Open
-- **LP-47** (zelf) Rugbeeld als vingerafdruk bij de koppeling van ruggen aan bekende platen (naast tekst, volgorde en plek). Proef gedaan op drie foto's van één vak: bruikbaar als aanvullend bewijs, niet als enige. Besluit over bouwen volgt.
+- **LP-47** (zelf) Rugbeeld als vingerafdruk bij de koppeling van ruggen aan bekende platen (naast tekst, volgorde en plek). Proef gedaan op drie foto's van één vak: bruikbaar als aanvullend bewijs, niet als enige. Eerste stap gebouwd als LP-48; het rugbeeld zelf is nog niet gebouwd.
 - **LP-40** OpenAI alleen getest met een nagebootste API: controleren met een echte sleutel en de herkenning per model vergelijken (samen met LP-16).
 - **LP-32** Sterren of notitie later in Discogs gewijzigd: de app neemt die niet over zolang hij er zelf al een heeft.
 - **LP-24** Twee exemplaren van dezelfde plaat: bij opnieuw scannen kan de tweede nu als "verhuisd" worden gezien.
@@ -18,6 +18,7 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-48** (zelf) Bij Foto erbij worden ruggen ook aan hun plek op de foto herkend: leesbare ruggen die overeenkomen leggen vast hoe de oude foto op de nieuwe past, en een onleesbare rug op de verwachte plek ertussen (bijvoorbeeld een met de hand ingevulde plaat) is dan dezelfde plaat en komt niet dubbel in het vak. Zonder minstens drie consistente ankers, bij tegenspraak in de tekst of bij een ander deelnummer gebeurt er niets. Een naamloze plaat die nu leesbaar is, wordt alsnog opgezocht. De melding noemt hoeveel er al aanwezig waren. Een ander getal in de titel (deel 4 tegenover deel 5) telt nu ook in de overlap aan het eind van het vak als verschil.
 - **LP-46** (zelf) Staan er bij een nieuwe foto platen die al in een ander vak staan, dan kies je: verhuizen of laten staan (ze komen dan als nieuwe platen erbij). Het blad sluiten stopt de scan zonder iets te veranderen. Geldt voor Foto erbij en Hele vak opnieuw.
 - **LP-45** (zelf) In het vak past de plekkaart altijd boven de tabbalk, zonder scrollen: de hoogte van de platenbak wordt gemeten (kop, foto-strook, plekkaart, tabbalk) in plaats van geschat, ook bij een tweeregelige kop of een ander toestel.
 - **LP-44** (zelf) Een plaat invoegen vóór of na een andere plaat (via de drie puntjes op de plekkaart), voor een plaat die op de foto ontbrak; de lege plaat opent meteen om in te vullen met een hoesfoto of zoeken. Instellingen-icoon is nu een tandwiel. Bij het invoegen opent direct de fotokeuze voor de hoes, die meteen wordt herkend. De ingevoegde plaat krijgt een plek op de foto (de buren staan er iets smaller), zodat de oranje streep verschijnt.
