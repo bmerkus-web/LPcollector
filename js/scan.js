@@ -2,7 +2,8 @@
 import { overlap, rangschik, statusVoor } from './match.js';
 import { naarPlaat } from './discogs.js';
 import { platenInVak, volgendePositie } from './kast.js';
-import { vergelijkVak, zoekVerhuisd, lijktOp, lezingLeesbaar, ZELFDE } from './verhuis.js';
+import { vergelijkVak, zoekVerhuisd, lijktOp, lezingLeesbaar, plaatLeesbaar, ZELFDE } from './verhuis.js';
+import { koppelOpPlek } from './plek.js';
 
 const MAX_KANDIDATEN = 6;
 
@@ -194,20 +195,33 @@ async function magVerhuizen(vakId, platen, bijVerhuizen) {
 export async function verwerkRuggen({ foto, ruggen, vakId, platen, discogs, nieuwId, bijVoortgang = () => {}, bijVerhuizen = async () => true }) {
   const bestaande = platenInVak(platen, vakId);
   const gelezen = ruggen.map((r) => ({ rugTekst: r.tekst, artiest: r.artiest, titel: r.titel }));
+  const lezingen = ruggen.map(lezingVan);
   const overslaan = overlap(bestaande, gelezen);
+  // Wat de eindoverlap mist (handmatige platen, onleesbare ruggen) vangt de plek op de foto.
+  const opPlek = new Map([...koppelOpPlek(bestaande, ruggen, lezingen)].filter(([i]) => i >= overslaan));
   const elders = platen.filter((p) => p.vakId !== vakId || p.nietGezien);
-  const rest = ruggen.slice(overslaan);
-  const uitElders = zoekVerhuisd(rest.map(lezingVan), elders);
+  const rest = ruggen.map((r, i) => i).filter((i) => i >= overslaan && !opPlek.has(i));
+  const uitElders = zoekVerhuisd(rest.map((i) => lezingen[i]), elders);
   if (!(await magVerhuizen(vakId, uitElders.values(), bijVerhuizen))) {
     for (const [k, p] of [...uitElders]) if (p.vakId !== vakId) uitElders.delete(k);
   }
   let positie = volgendePositie(platen, vakId);
   const nieuwe = [];
   const verhuisd = [];
+  const bijgewerkt = [];
   const teDoen = [];
   foto.ruggen = ruggen.map((r, i) => ({ ...r, plaatId: i < overslaan ? bestaande[bestaande.length - overslaan + i].id : null }));
-  rest.forEach((r, k) => {
-    const i = overslaan + k;
+  for (const [i, p] of opPlek) {
+    foto.ruggen[i].plaatId = p.id;
+    // Een plaat zonder naam die nu wel leesbaar is: alsnog opzoeken.
+    if (!plaatLeesbaar(p) && lezingLeesbaar(lezingen[i])) {
+      p.status = 'bezig';
+      bijgewerkt.push(p);
+      teDoen.push([p, ruggen[i]]);
+    }
+  }
+  rest.forEach((i, k) => {
+    const r = ruggen[i];
     const oud = uitElders.get(k);
     if (oud) {
       oud.verhuisdVan = oud.vakId;
@@ -221,9 +235,10 @@ export async function verwerkRuggen({ foto, ruggen, vakId, platen, discogs, nieu
     nieuwe.push(plaat);
     teDoen.push([plaat, r]);
   });
-  bijVoortgang(nieuwe);
-  await identificeerAlle(teDoen, discogs, bijVoortgang, nieuwe);
-  return { nieuwe, overgeslagen: overslaan, verhuisd };
+  const alle = [...nieuwe, ...bijgewerkt];
+  bijVoortgang(alle);
+  await identificeerAlle(teDoen, discogs, bijVoortgang, alle);
+  return { nieuwe, overgeslagen: overslaan, verhuisd, bijgewerkt, opPlek: opPlek.size };
 }
 
 // Een vak opnieuw gescand: de foto is nu de waarheid. Bekende platen houden hun

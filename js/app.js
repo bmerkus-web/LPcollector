@@ -587,7 +587,8 @@ async function verwerkRugFoto(jpeg, vak, modus = 'erbij') {
       await bewaarPlaten([...nieuwe, ...r.verhuisd, ...(r.bijgewerkt ?? []), ...(r.nietGezien ?? [])]);
       // Kort laten weten wat er verschoven is; alleen als er iets te melden valt.
       const delen = [];
-      if (nieuwe.length && (r.verhuisd.length || r.nietGezien?.length)) delen.push(`${nieuwe.length} nieuw`);
+      if (nieuwe.length && (r.verhuisd.length || r.nietGezien?.length || r.opPlek)) delen.push(`${nieuwe.length} nieuw`);
+      if (r.opPlek) delen.push(`${r.opPlek} al aanwezig`);
       if (r.verhuisd.length) delen.push(`${r.verhuisd.length} verhuisd`);
       if (r.nietGezien?.length) delen.push(`${r.nietGezien.length} niet gezien`);
       if (delen.length) meld(delen.join(' · '), true);
