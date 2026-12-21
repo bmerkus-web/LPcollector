@@ -9,6 +9,8 @@ import { zoek, facetten, decennium } from '../js/zoeken.js';
 import { zoekParams, naarPlaat, Discogs, exemplaarVan, vindInCollectie, gewoneTekst } from '../js/discogs.js';
 import { leesAntwoord, schoonRuggen, leesRuggen, zetSdkLader, RUGGEN_SCHEMA, verzoekVoor, NIVEAUS } from '../js/herkenning.js';
 import { verwerkRuggen, identificeer, kies, teSynchroniseren, neemOver, koppelExemplaar } from '../js/scan.js';
+import { draaiDigitaal, aantalGedraaid, meestGedraaid as meestGedraaidSoort, DIGITAAL_PAUZE } from '../js/kaft.js';
+import * as sp from '../js/spotify.js';
 
 // ---------- Beeld ----------
 test('Afronden zoals de API: helften naar het even getal', () => {
@@ -889,4 +891,165 @@ test('Opnieuw scannen: een binnen het vak verplaatste plaat breekt het koppelen 
   const { uitkomst, nietGezien } = vergelijkVak(oud, lezingen);
   assert.deepEqual(uitkomst.map((u) => u.plaat?.id ?? null), ['a', 'm', 'x', 'b']);
   assert.equal(nietGezien.length, 0);
+});
+
+// ---------- Digitaal draaien ----------
+test('Digitaal draaien telt mee, maar de plaat blijft in de kast; binnen een half uur niet dubbel', () => {
+  const p = { id: 'a', gedraaid: 2 };
+  assert.equal(draaiDigitaal(p, 1000), true);
+  assert.equal(p.gedraaid, 3);
+  assert.equal(p.gedraaidDigitaal, 1);
+  assert.equal(p.eruit, undefined);
+  assert.equal(draaiDigitaal(p, 1000 + DIGITAAL_PAUZE - 1), false);
+  assert.equal(p.gedraaid, 3);
+  assert.equal(draaiDigitaal(p, 1000 + DIGITAAL_PAUZE), true);
+  assert.equal(aantalGedraaid(p), 4);
+  assert.equal(aantalGedraaid(p, 'plaat'), 2);
+  assert.equal(aantalGedraaid(p, 'digitaal'), 2);
+});
+
+test('Meest gedraaid per soort: alles, alleen de plaat, alleen digitaal', () => {
+  const a = { id: 'a', gedraaid: 5, laatstGedraaid: 1 };
+  const b = { id: 'b', gedraaid: 4, gedraaidDigitaal: 4, laatstGedraaid: 2, laatstDigitaal: 2 };
+  const c = { id: 'c', gedraaid: 3, gedraaidDigitaal: 1, laatstGedraaid: 3, laatstDigitaal: 3 };
+  assert.deepEqual(meestGedraaidSoort([a, b, c]).map((p) => p.id), ['a', 'b', 'c']);
+  assert.deepEqual(meestGedraaidSoort([a, b, c], 20, 'plaat').map((p) => p.id), ['a', 'c']);
+  assert.deepEqual(meestGedraaidSoort([a, b, c], 20, 'digitaal').map((p) => p.id), ['b', 'c']);
+});
+
+test('Een ander album kiezen wist de Spotify-koppeling; een andere persing van een zelf gekozen album niet', () => {
+  const p = { masterId: 7, spotify: { album: 'x', handmatig: true } };
+  kies(p, { discogsId: 2, masterId: 7 });
+  assert.equal(p.spotify.album, 'x');
+  kies(p, { discogsId: 3, masterId: 8 });
+  assert.equal(p.spotify, undefined);
+  const q = { masterId: 7, spotify: { album: 'y' } };
+  kies(q, { discogsId: 2, masterId: 7 });
+  assert.equal(q.spotify, undefined);
+});
+
+// ---------- Spotify ----------
+test('PKCE: challenge volgens het voorbeeld uit RFC 7636', async () => {
+  assert.equal(await sp.challengeVan('dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk'), 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM');
+  const v = sp.willekeurig();
+  assert.equal(v.length, 64);
+  assert.match(v, /^[A-Za-z0-9._~-]+$/);
+});
+
+test('Spotify: redirect op de site is precies het adres uit het dashboard', () => {
+  assert.equal(sp.redirectVoor(new URL('https://bmerkus-web.github.io/LPcollector/index.html')), sp.REDIRECT_SITE);
+  assert.equal(sp.redirectVoor(new URL('http://127.0.0.1:8768/index.html')), 'http://127.0.0.1:8768/');
+  const u = new URL(sp.inlogUrl({ redirect: sp.REDIRECT_SITE, challenge: 'c', state: 's' }));
+  assert.equal(u.searchParams.get('client_id'), sp.CLIENT_ID);
+  assert.equal(u.searchParams.get('code_challenge_method'), 'S256');
+  assert.equal(u.searchParams.get('redirect_uri'), sp.REDIRECT_SITE);
+});
+
+test('Spotify: titels vergelijken zonder remaster, deluxe of jaartal', () => {
+  assert.equal(sp.normTitel('Animals - 2018 Remix'), 'animals');
+  assert.equal(sp.normTitel('Rumours (Super Deluxe)'), 'rumours');
+  assert.equal(sp.normTitel('Wish You Were Here - Remastered 2011'), 'wish you were here');
+  assert.equal(sp.normTitel('Live - At The Apollo'), 'live at the apollo');
+  assert.equal(sp.normArtiest('Herman Brood & His Wild Romance'), 'herman brood and his wild romance');
+  assert.equal(sp.normArtiest('Nirvana (2)'), 'nirvana');
+});
+
+test('Spotify: het passende album kiezen, geen verzamelaar of andere artiest', () => {
+  const al = (name, artiest, type = 'album', datum = '1977-01-23') => ({ id: name + artiest + type, name, artists: [{ name: artiest }], album_type: type, release_date: datum });
+  const lijst = [
+    al('The Best Of Pink Floyd', 'Pink Floyd', 'compilation'),
+    al('Animals', 'Animal Collective'),
+    al('Animals (2018 Remix)', 'Pink Floyd', 'album', '2018-09-28'),
+    al('Animals', 'Pink Floyd'),
+  ];
+  assert.equal(sp.kiesAlbum(lijst, { artiest: 'Pink Floyd', titel: 'Animals', jaar: 1977 }).id, 'AnimalsPink Floydalbum');
+  assert.equal(sp.kiesAlbum([al('Dark Side Of The Moon', 'Pink Floyd')], { artiest: 'Pink Floyd', titel: 'Animals' }), null);
+  assert.equal(sp.kiesAlbum([al('Animals', 'Muse')], { artiest: 'Pink Floyd', titel: 'Animals' }), null);
+  assert.ok(sp.kiesAlbum([al('Shpritsz', 'Herman Brood & His Wild Romance')], { artiest: 'Herman Brood & His Wild Romance', titel: 'Shpritsz' }));
+  assert.ok(sp.kiesAlbum([al('Autobahn (2009 Remaster)', 'Kraftwerk')], { artiest: 'Kraftwerk', titel: 'Autobahn' }));
+});
+
+test('Spotify: nummers koppelen op naam, en anders op volgorde bij evenveel nummers', () => {
+  assert.deepEqual(sp.koppelNummers(['Pigs On The Wing (Part One)', 'Dogs', 'Sheep'], ['Pigs on the Wing 1 - 2018 Remix', 'Dogs - 2018 Remix', 'Sheep']), [0, 1, 2]);
+  assert.deepEqual(sp.koppelNummers(['A', 'B', 'Onbekend'], ['B', 'A', 'Iets anders']), [1, 0, 2]);
+  assert.deepEqual(sp.koppelNummers(['A', 'B'], ['A', 'X', 'Y']), [0, -1]);
+});
+
+test('Elders: Apple-resultaten als albums, YouTube uit Discogs en zoeklinks', () => {
+  const albums = sp.appleAlsAlbums({ results: [{ collectionName: 'Shpritsz', artistName: 'Herman Brood', collectionViewUrl: 'https://music.apple.com/x', releaseDate: '1978-01-01' }] });
+  assert.equal(sp.kiesAlbum(albums, { artiest: 'Herman Brood', titel: 'Shpritsz' }).url, 'https://music.apple.com/x');
+  assert.deepEqual(sp.videosVan({ videos: [{ uri: 'https://www.youtube.com/watch?v=1' }, { uri: 'https://vimeo.com/2' }] }), ['https://www.youtube.com/watch?v=1']);
+  const links = sp.zoekLinks('Herman Brood', 'Shpritsz');
+  assert.deepEqual(links.map((l) => l.dienst), ['spotify', 'youtubeMusic', 'deezer', 'bandcamp']);
+  assert.ok(links.every((l) => l.url.includes('Herman%20Brood%20Shpritsz')));
+});
+
+test('Elders zoeken: het passende album bij Apple Music', async () => {
+  const nep = async () => ({ ok: true, json: async () => ({ results: [
+    { collectionName: 'Greatest Hits', artistName: 'Herman Brood & His Wild Romance', collectionType: 'Compilation', collectionViewUrl: 'https://music.apple.com/nl/album/2?uo=4' },
+    { collectionName: 'Shpritsz', artistName: 'Herman Brood & His Wild Romance', collectionViewUrl: 'https://music.apple.com/nl/album/shpritsz/1?uo=4' },
+  ] }) });
+  assert.deepEqual(await sp.zoekElders({ artiest: 'Herman Brood & His Wild Romance', titel: 'Shpritsz' }, nep), [{ dienst: 'appleMusic', url: 'https://music.apple.com/nl/album/shpritsz/1' }]);
+  const leeg = async () => ({ ok: true, json: async () => ({ results: [] }) });
+  assert.deepEqual(await sp.zoekElders({ artiest: 'X', titel: 'Y' }, leeg), []);
+});
+
+test('Elders zoeken: niet gevonden op naam, dan in de albums van de artiest', async () => {
+  const urls = [];
+  const nep = async (url) => {
+    urls.push(url);
+    const u = new URL(url);
+    if (u.pathname === '/lookup') return { ok: true, json: async () => ({ results: [{ wrapperType: 'artist', artistName: 'Pink Floyd' }, { collectionName: 'Animals', artistName: 'Pink Floyd', collectionViewUrl: 'https://music.apple.com/nl/album/animals/9?uo=4' }] }) };
+    if (u.searchParams.get('entity') === 'musicArtist') return { ok: true, json: async () => ({ results: [{ artistName: 'Pink Floyd', artistId: 487143 }] }) };
+    return { ok: true, json: async () => ({ results: [{ collectionName: 'Meddle', artistName: 'Pink Floyd', collectionViewUrl: 'https://music.apple.com/x' }] }) };
+  };
+  assert.deepEqual(await sp.zoekElders({ artiest: 'Pink Floyd', titel: 'Animals' }, nep), [{ dienst: 'appleMusic', url: 'https://music.apple.com/nl/album/animals/9' }]);
+  assert.equal(new URL(urls[2]).searchParams.get('id'), '487143');
+});
+
+function spotifyOpslag(token = null) {
+  const o = { token, pkce: null };
+  return { o, haal: () => o.token, bewaar: (t) => { o.token = t; }, haalPkce: () => o.pkce, bewaarPkce: (v) => { o.pkce = v; } };
+}
+
+test('Spotify: inloggen afronden, token vernieuwen en zoeken met het nieuwe token', async () => {
+  const opslag = spotifyOpslag();
+  const verzoeken = [];
+  const nep = async (url, init = {}) => {
+    verzoeken.push({ url, init });
+    if (url.endsWith('/api/token')) {
+      const velden = new URLSearchParams(init.body);
+      if (velden.get('grant_type') === 'authorization_code') return { ok: true, json: async () => ({ access_token: 'A1', refresh_token: 'R1', expires_in: 3600 }) };
+      return { ok: true, json: async () => ({ access_token: 'A2', expires_in: 3600 }) };
+    }
+    if (init.headers.Authorization === 'Bearer A1') return { ok: false, status: 401, json: async () => ({}) };
+    return { ok: true, status: 200, json: async () => ({ albums: { items: [{ id: 'p', name: 'Animals', artists: [{ name: 'Pink Floyd' }], album_type: 'album' }] } }) };
+  };
+  const s = new sp.Spotify(opslag, nep);
+  assert.equal(s.gekoppeld, false);
+  const url = new URL(await s.begin(sp.REDIRECT_SITE, 'plaat1'));
+  const state = url.searchParams.get('state');
+  await assert.rejects(s.rondAf(new URLSearchParams({ code: 'c', state: 'fout' })));
+  await s.begin(sp.REDIRECT_SITE, 'plaat1');
+  const goed = opslag.o.pkce.state;
+  assert.notEqual(goed, state);
+  assert.equal(await s.rondAf(new URLSearchParams({ code: 'c', state: goed })), 'plaat1');
+  const ruil = new URLSearchParams(verzoeken.find((v) => v.url.endsWith('/api/token')).init.body);
+  assert.equal(ruil.get('code_verifier').length, 64);
+  assert.equal(ruil.get('client_id'), sp.CLIENT_ID);
+  assert.equal(s.gekoppeld, true);
+  const album = await s.vindAlbum({ artiest: 'Pink Floyd', titel: 'Animals' });
+  assert.equal(album.id, 'p');
+  assert.equal(opslag.o.token.toegang, 'A2');
+  assert.equal(opslag.o.token.ververs, 'R1');
+  const zoek = new URL(verzoeken.at(-1).url);
+  assert.equal(zoek.searchParams.get('q'), 'album:Animals artist:Pink Floyd');
+  assert.equal(zoek.searchParams.get('market'), 'from_token');
+});
+
+test('Spotify: een ongeldig ververstoken ontkoppelt', async () => {
+  const opslag = spotifyOpslag({ toegang: 'oud', ververs: 'R', verloopt: 0 });
+  const s = new sp.Spotify(opslag, async () => ({ ok: false, status: 400, json: async () => ({ error: 'invalid_grant' }) }));
+  await assert.rejects(s.zoekAlbums('a', 'b'));
+  assert.equal(s.gekoppeld, false);
 });

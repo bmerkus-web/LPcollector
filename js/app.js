@@ -9,7 +9,8 @@ import { verwerkRuggen, verwerkOpnieuw, identificeer, kies, teSynchroniseren, pl
 import { kastVan, ruimOp, naamVan, voorstelNaam, nieuwVak, hernoemVak, zonderVak, verhuisVak, platenInVak, plekInVak, verschuif, plaatsIn } from './kast.js';
 import { zoek, facetten } from './zoeken.js';
 import { rangschik } from './match.js';
-import { telling, kaftenInVak, kaftKleur, plekOpFoto, sorteer, SORTERINGEN, draai, terugOpPlek, meestGedraaid } from './kaft.js';
+import { telling, kaftenInVak, kaftKleur, plekOpFoto, sorteer, SORTERINGEN, draai, terugOpPlek, meestGedraaid, draaiDigitaal, aantalGedraaid } from './kaft.js';
+import { Spotify, redirectVoor, albumLink, nummerLink, zoekLink, zoekLinks, zoekElders, videosVan, koppelNummers, DIENSTEN } from './spotify.js';
 import { Bak } from './bak.js';
 import { Panorama } from './panorama.js';
 import { xOpHoogte } from './ruggen.js';
@@ -36,6 +37,7 @@ const opslag = {
 };
 
 const staat = {
+  topSoort: localStorage.getItem('lp.topsoort') ?? 'alles',
   platen: [],
   perId: new Map(),
   zoek: { tekst: '', genre: '', decennium: null, status: '' },
@@ -70,6 +72,21 @@ const vakIds = () => staat.kast.vakken.map((v) => v.id);
 
 // Als artifact staan de platen in de artifact-database; dat is pas na het laden bekend.
 const opslagBron = kiesOpslag();
+
+// Spotify: de tokens blijven op dit apparaat. In een artifact alleen zoeklinks.
+const spotifyOpslag = {
+  haal: () => { try { return JSON.parse(localStorage.getItem('lp.spotify')); } catch { return null; } },
+  bewaar: (t) => (t ? localStorage.setItem('lp.spotify', JSON.stringify(t)) : localStorage.removeItem('lp.spotify')),
+  haalPkce: () => { try { return JSON.parse(localStorage.getItem('lp.spotify.pkce')); } catch { return null; } },
+  bewaarPkce: (v) => (v ? localStorage.setItem('lp.spotify.pkce', JSON.stringify(v)) : localStorage.removeItem('lp.spotify.pkce')),
+};
+let spotifyClient = null;
+function spotify() {
+  if (alsArtifact()) return null;
+  spotifyClient ??= new Spotify(spotifyOpslag);
+  return spotifyClient;
+}
+const spotifyGekoppeld = () => !!spotify()?.gekoppeld;
 
 let discogsClient = null;
 function discogs() {
@@ -807,7 +824,9 @@ function renderPlekKaart(p, i, aantal) {
   volgende.disabled = i >= aantal - 1;
   volgende.onclick = () => bak.ga(bak.index + 1);
   pijlen.append(vorige, volgende);
-  acties.append(hoes, details, pijlen);
+  acties.append(hoes, details);
+  if (kanLuisteren(p) && !open) acties.append(luisterKnop(p, { wacht: 500 }));
+  acties.append(pijlen);
   kaart.replaceChildren(boven, hoofd, acties);
 }
 
@@ -884,6 +903,197 @@ async function draaiPlaat(p) {
   draai(p);
   geluid.goed();
   await bewaarPlaten([p]);
+}
+
+// ---------- Digitaal draaien ----------
+const MAAND = 30 * 24 * 3600 * 1000;
+const wieWat = (p) => ({ artiest: p.artiest || p.gelezen?.artiest || '', titel: p.titel || p.gelezen?.titel || '', jaar: p.jaar });
+const kanLuisteren = (p) => p.status !== 'bezig' && !!wieWat(p).titel && !!wieWat(p).artiest;
+
+// Waar de plaat digitaal staat: { album } op Spotify, of { album: null, elders }.
+// Wordt bij de plaat bewaard; niet gevonden wordt na een maand opnieuw gezocht.
+const luisterZoekt = new Map();
+function vindLuister(p) {
+  const s = p.spotify;
+  if (s?.album) return Promise.resolve(s);
+  if (s && Date.now() - (s.gekeken ?? 0) < MAAND) return Promise.resolve(s);
+  const sp = spotify();
+  if (!sp?.gekoppeld || !kanLuisteren(p)) return Promise.resolve(null);
+  if (!luisterZoekt.has(p.id)) {
+    luisterZoekt.set(p.id, (async () => {
+      const ww = wieWat(p);
+      let album;
+      try {
+        album = await sp.vindAlbum(ww);
+      } catch {
+        return null;
+      }
+      let uit;
+      if (album) uit = { album: album.id, gekeken: Date.now() };
+      else {
+        let elders = [];
+        try {
+          elders = await zoekElders(ww);
+        } catch {
+          // Apple niet bereikbaar: dan alleen de zoeklinks.
+        }
+        uit = { album: null, elders, gekeken: Date.now() };
+      }
+      p.spotify = uit;
+      bewaarPlaten([p]);
+      return uit;
+    })().finally(() => luisterZoekt.delete(p.id)));
+  }
+  return luisterZoekt.get(p.id);
+}
+
+function telDigitaal(p) {
+  if (draaiDigitaal(p)) bewaarPlaten([p]);
+}
+
+// De groene knop: opent het album in Spotify. Niet op Spotify: een blad met andere diensten.
+function luisterKnop(p, { wacht = 0 } = {}) {
+  const a = maak('a', 'rond digitaal');
+  a.innerHTML = icoon('luister');
+  a.target = '_blank';
+  a.rel = 'noopener';
+  a.href = zoekLink(wieWat(p).artiest, wieWat(p).titel);
+  a.setAttribute('aria-label', 'Digitaal draaien');
+  const zet = (s) => {
+    if (!s) return;
+    a.classList.toggle('elders', !s.album);
+    if (s.album) a.href = albumLink(s.album);
+  };
+  a.onclick = (e) => {
+    if (a.classList.contains('elders')) {
+      e.preventDefault();
+      toonElders(p);
+      return;
+    }
+    telDigitaal(p);
+  };
+  if (p.spotify) zet(p.spotify);
+  if (spotifyGekoppeld() && !p.spotify?.album) {
+    setTimeout(() => {
+      if (!a.isConnected) return;
+      vindLuister(p).then(zet);
+    }, wacht);
+  }
+  return a;
+}
+
+function dienstLink(p, naam, url) {
+  const a = maak('a', 'dienst', naam);
+  a.href = url;
+  a.target = '_blank';
+  a.rel = 'noopener';
+  a.onclick = () => { telDigitaal(p); $('#bewerkDialoog').close(); };
+  return a;
+}
+
+// Niet op Spotify: Apple Music, de YouTube-video's van Discogs en zoeklinks.
+async function toonElders(p) {
+  const { artiest, titel } = wieWat(p);
+  const doos = maak('div', 'diensten');
+  for (const l of p.spotify?.elders ?? []) doos.append(dienstLink(p, DIENSTEN[l.dienst] ?? l.dienst, l.url));
+  const zoek = maak('div', 'diensten zoeken');
+  for (const l of zoekLinks(artiest, titel)) zoek.append(dienstLink(p, DIENSTEN[l.dienst], l.url));
+  const inhoud = maak('div');
+  inhoud.append(doos);
+  if (spotifyGekoppeld()) {
+    const kies = maak('button', 'knop', 'Zelf kiezen op Spotify');
+    kies.onclick = () => kiesSpotifyAlbum(p);
+    zoek.append(kies);
+  }
+  inhoud.append(zoek);
+  toonBlad(titel || 'Luisteren', inhoud);
+  const d = discogs();
+  if (!d || !p.discogsId) return;
+  try {
+    const r = await haalInfo(`r${p.discogsId}`, () => d.release(p.discogsId));
+    for (const [n, url] of videosVan(r).slice(0, 3).entries()) doos.append(dienstLink(p, n ? `YouTube ${n + 1}` : 'YouTube', url));
+  } catch {
+    // Geen video's: niet erg.
+  }
+}
+
+// Een ander album op Spotify kiezen, als de app de verkeerde vond.
+async function kiesSpotifyAlbum(p) {
+  const sp = spotify();
+  if (!sp?.gekoppeld) return;
+  const { artiest, titel } = wieWat(p);
+  let albums;
+  try {
+    albums = await sp.zoekAlbums(artiest, titel);
+    if (albums.length < 3) albums = [...albums, ...(await sp.zoekAlbums('', `${artiest} ${titel}`)).filter((x) => !albums.some((y) => y.id === x.id))];
+  } catch (e) {
+    meld(e.message);
+    return;
+  }
+  const grid = maak('div', 'kandidaten');
+  for (const al of albums.slice(0, 12)) {
+    const b = maak('button', 'kandidaat');
+    if (al.id === p.spotify?.album) b.classList.add('huidig');
+    const img = maak('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    const plaatje = al.images?.at(-2) ?? al.images?.[0];
+    if (plaatje) img.src = plaatje.url;
+    b.append(img, maak('span', null, `${(al.artists ?? []).map((x) => x.name).join(', ')} – ${al.name}${al.release_date ? ` (${al.release_date.slice(0, 4)})` : ''}`));
+    b.onclick = async () => {
+      p.spotify = { album: al.id, handmatig: true, gekeken: Date.now() };
+      $('#bewerkDialoog').close();
+      geluid.goed();
+      await bewaarPlaten([p]);
+      if ($('#plaatDialoog').open) openPlaat(p);
+      if (staat.huidig === p.id) toonHuidig();
+    };
+    grid.append(b);
+  }
+  toonBlad('Album op Spotify', albums.length ? grid : maak('p', 'leeg', 'Niets gevonden'));
+}
+
+// Een afspeelknop bij elk nummer dat ook op Spotify staat. Zonder tracklist van
+// Discogs de nummers van Spotify zelf.
+async function vulNummersSpotify(doos, p) {
+  if (!spotifyGekoppeld()) return;
+  const s = await vindLuister(p);
+  if (!s?.album || !doos.isConnected) return;
+  let nummers;
+  try {
+    nummers = await haalInfo(`s${s.album}`, () => spotify().nummers(s.album));
+  } catch {
+    return;
+  }
+  let lijst = $('ol.nummers', doos);
+  if (!lijst) {
+    lijst = maak('ol', 'nummers');
+    for (const [n, t] of nummers.entries()) {
+      const li = maak('li');
+      li.dataset.titel = t.naam;
+      const sec = Math.round(t.ms / 1000);
+      li.append(maak('span', 'pos', String(n + 1)), maak('span', 'tit', t.naam), maak('span', 'duur', `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`));
+      lijst.append(li);
+    }
+    const kop = maak('h4', null, 'Nummers');
+    const feiten = $('dl.feiten', doos);
+    if (feiten) feiten.after(kop, lijst);
+    else doos.prepend(kop, lijst);
+  }
+  const items = [...lijst.children];
+  const koppeling = koppelNummers(items.map((li) => li.dataset.titel ?? ''), nummers.map((t) => t.naam));
+  items.forEach((li, n) => {
+    const t = nummers[koppeling[n]];
+    if (!t || $('.speelnummer', li)) return;
+    const a = maak('a', 'speelnummer');
+    a.innerHTML = icoon('luister');
+    a.href = nummerLink(t.id);
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.setAttribute('aria-label', `${t.naam} afspelen`);
+    a.onclick = () => telDigitaal(p);
+    li.append(a);
+  });
 }
 
 function vraagTerugzetten(p) {
@@ -1099,6 +1309,7 @@ async function vulInfo(doos, plaat) {
     const lijst = maak('ol', 'nummers');
     for (const t of nummers) {
       const li = maak('li');
+      li.dataset.titel = t.title || '';
       li.append(maak('span', 'pos', t.position || ''), maak('span', 'tit', t.title || ''), maak('span', 'duur', t.duration || ''));
       lijst.append(li);
     }
@@ -1106,7 +1317,10 @@ async function vulInfo(doos, plaat) {
   }
 
   const artiest = (r.artists ?? []).find((a) => a.id && !/^various$/i.test(a.name));
-  if (!artiest) return;
+  if (artiest) vulArtiest(doos, d, artiest);
+}
+
+async function vulArtiest(doos, d, artiest) {
   let a;
   try {
     a = await haalInfo(`a${artiest.id}`, () => d.artiest(artiest.id));
@@ -1149,11 +1363,23 @@ async function openPlaat(plaat) {
   tekst.append(maak('div', null, plaat.artiest || plaat.gelezen?.artiest || ''));
   tekst.append(maak('div', 'sub', [plaat.jaar, plaat.label, plaat.catno].filter(Boolean).join(' · ')));
   if (plaat.genres?.length) tekst.append(maak('div', 'sub', [...plaat.genres, ...(plaat.stijlen ?? [])].join(', ')));
+  if (kanLuisteren(plaat) && (plaat.status === 'herkend' || plaat.status === 'twijfel')) {
+    const rij = maak('div', 'luister');
+    rij.append(luisterKnop(plaat));
+    if (spotifyGekoppeld()) {
+      const ander = maak('button', 'rond klein');
+      ander.innerHTML = icoon('zoek');
+      ander.setAttribute('aria-label', 'Ander album op Spotify');
+      ander.onclick = () => kiesSpotifyAlbum(plaat);
+      rij.append(ander);
+    }
+    tekst.append(rij);
+  }
   const { index, totaal } = plekInVak(plaat, staat.platen);
   const waar = maak('div', 'waar');
   waar.append(vakPlattegrond(plaat.vakId));
   const info = maak('div', 'plekinfo');
-  info.append(maak('b', null, vakNaam(plaat.vakId)), `${plaat.nietGezien ? 'niet gezien bij de laatste scan' : plaat.eruit ? 'uit de kast' : `${index + 1} / ${totaal}`}${plaat.gedraaid ? ` · ${plaat.gedraaid}× gedraaid` : ''}`);
+  info.append(maak('b', null, vakNaam(plaat.vakId)), `${plaat.nietGezien ? 'niet gezien bij de laatste scan' : plaat.eruit ? 'uit de kast' : `${index + 1} / ${totaal}`}${plaat.gedraaid ? ` · ${plaat.gedraaid}× gedraaid${plaat.gedraaidDigitaal ? `, ${plaat.gedraaidDigitaal} digitaal` : ''}` : ''}`);
   waar.append(info);
   tekst.append(waar);
   kop.append(hoesKnopKop, tekst);
@@ -1175,7 +1401,7 @@ async function openPlaat(plaat) {
   vulVakFoto(vakFoto, plaat);
   const meer = maak('div', 'plaatinfo');
   el.append(meer);
-  vulInfo(meer, plaat);
+  vulInfo(meer, plaat).finally(() => vulNummersSpotify(meer, plaat));
 
   // Kandidaten bij twijfel (of om een andere te kiezen)
   if (plaat.kandidaten?.length) {
@@ -1397,6 +1623,9 @@ function renderFavorieten() {
   const favs = sorteer(staat.platen.filter((p) => p.favoriet), 'artiest');
   const eruit = staat.platen.filter((p) => p.eruit).sort((a, b) => b.eruit - a.eruit);
   const top = meestGedraaid(staat.platen);
+  const soort = staat.topSoort;
+  const heeftDigitaal = top.some((p) => p.gedraaidDigitaal);
+  const topSoort = heeftDigitaal ? meestGedraaid(staat.platen, 20, soort) : top;
   $('#favorietenSub').textContent = '';
   $('#favorietenLeeg').hidden = favs.length + eruit.length + top.length > 0;
 
@@ -1412,7 +1641,9 @@ function renderFavorieten() {
     },
   }));
   $('#topLijst').hidden = !top.length;
-  $('#topLijst .inhoud').replaceChildren(lijstVan(top, { rang: true, rechts: (p) => `${p.gedraaid}×` }));
+  $('#topSoort').hidden = !heeftDigitaal;
+  for (const b of document.querySelectorAll('#topSoort button')) b.setAttribute('aria-pressed', String(b.dataset.soort === (heeftDigitaal ? soort : 'alles')));
+  $('#topLijst .inhoud').replaceChildren(lijstVan(topSoort, { rang: true, rechts: (p) => `${aantalGedraaid(p, heeftDigitaal ? soort : 'alles')}×` }));
   $('#favorietenKop').hidden = !favs.length || !(eruit.length || top.length);
   $('#favorietenGrid').replaceChildren(...favs.map((p) => hoesKaart(p)));
 }
@@ -1848,6 +2079,21 @@ function start() {
     }
   };
   $('#syncNu').onclick = () => synchroniseer(true);
+  $('#spotifyKoppel').onclick = async () => {
+    if (spotifyGekoppeld()) {
+      spotifyOpslag.bewaar(null);
+      verversSpotify();
+      return;
+    }
+    location.href = await spotify().begin(redirectVoor(location));
+  };
+  for (const b of document.querySelectorAll('#topSoort button')) {
+    b.onclick = () => {
+      staat.topSoort = b.dataset.soort;
+      localStorage.setItem('lp.topsoort', staat.topSoort);
+      renderFavorieten();
+    };
+  }
   $('#exporteer').onclick = exporteer;
   $('#importeer').onchange = (e) => importeer(e.target.files[0]).catch((fout) => meld(fout.message));
 
@@ -1869,8 +2115,10 @@ function start() {
 
   verversSyncTeller();
   verversDiscogsKnop();
+  verversSpotify();
   if (!opslag.claude && !alsArtifact()) toonScherm('instellingen');
   else toonScherm('kast');
+  spotifyTerug();
   laadPlaten();
 
   if (!alsArtifact() && 'serviceWorker' in navigator && location.protocol === 'https:') {
@@ -1878,6 +2126,35 @@ function start() {
   }
   // Voor het herstel in index.html: de app is goed gestart.
   window.__lpGestart = true;
+}
+
+// Terug van het inloggen bij Spotify (?code=…&state=…).
+async function spotifyTerug() {
+  const params = new URLSearchParams(location.search);
+  if (alsArtifact() || !params.has('state') || !(params.has('code') || params.has('error'))) return;
+  history.replaceState(null, '', location.pathname + location.hash);
+  try {
+    await spotify().rondAf(params);
+    geluid.goed();
+  } catch (e) {
+    meld(e.message);
+  }
+  toonScherm('instellingen');
+  verversSpotify();
+}
+
+async function verversSpotify() {
+  const knop = $('#spotifyKoppel');
+  if (!knop) return;
+  const aan = spotifyGekoppeld();
+  knop.textContent = aan ? 'Ontkoppelen' : 'Koppelen';
+  $('#spotifyWie').textContent = '';
+  if (!aan) return;
+  try {
+    $('#spotifyWie').textContent = `✓ ${await spotify().naam()}`;
+  } catch {
+    $('#spotifyWie').textContent = '✓';
+  }
 }
 
 start();

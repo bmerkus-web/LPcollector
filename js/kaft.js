@@ -130,10 +130,31 @@ export function terugOpPlek(plaat) {
   return plaat;
 }
 
+// Digitaal draaien (Spotify of elders): telt mee, maar de plaat blijft in de kast.
+// Binnen een half uur nog eens (bv. een ander nummer) telt niet opnieuw.
+export const DIGITAAL_PAUZE = 30 * 60 * 1000;
+export function draaiDigitaal(plaat, nu = Date.now()) {
+  if (plaat.laatstDigitaal && nu - plaat.laatstDigitaal < DIGITAAL_PAUZE) return false;
+  plaat.gedraaid = (plaat.gedraaid ?? 0) + 1;
+  plaat.gedraaidDigitaal = (plaat.gedraaidDigitaal ?? 0) + 1;
+  plaat.laatstGedraaid = nu;
+  plaat.laatstDigitaal = nu;
+  return true;
+}
+
+// Hoe vaak gedraaid: alles, alleen de plaat zelf, of alleen digitaal.
+export function aantalGedraaid(plaat, soort = 'alles') {
+  const dig = plaat.gedraaidDigitaal ?? 0;
+  if (soort === 'digitaal') return dig;
+  if (soort === 'plaat') return Math.max(0, (plaat.gedraaid ?? 0) - dig);
+  return plaat.gedraaid ?? 0;
+}
+
 // Meest gedraaid eerst; bij gelijk aantal de laatst gedraaide.
-export function meestGedraaid(platen, max = 20) {
+export function meestGedraaid(platen, max = 20, soort = 'alles') {
+  const laatst = (p) => (soort === 'digitaal' ? p.laatstDigitaal : p.laatstGedraaid) ?? 0;
   return platen
-    .filter((p) => p.gedraaid > 0)
-    .sort((a, b) => b.gedraaid - a.gedraaid || (b.laatstGedraaid ?? 0) - (a.laatstGedraaid ?? 0))
+    .filter((p) => aantalGedraaid(p, soort) > 0)
+    .sort((a, b) => aantalGedraaid(b, soort) - aantalGedraaid(a, soort) || laatst(b) - laatst(a))
     .slice(0, max);
 }

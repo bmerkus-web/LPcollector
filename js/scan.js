@@ -55,11 +55,14 @@ export async function identificeer(plaat, gelezen, discogs) {
 // Kiest een kandidaat (na twijfel of na een hoesfoto) als de juiste plaat.
 export function kies(plaat, kandidaat) {
   const { score, ...velden } = kandidaat;
+  const zelfdeAlbum = plaat.masterId && plaat.masterId === velden.masterId;
   Object.assign(plaat, velden);
   plaat.status = 'herkend';
   // De kandidaten blijven: via de hoes kun je later nog een andere versie kiezen.
   plaat.discogsInstanceId = null;
   delete plaat.discogsMapId;
+  // Opnieuw zoeken op Spotify, behalve bij een andere persing van een zelf gekozen album.
+  if (!(zelfdeAlbum && plaat.spotify?.handmatig)) delete plaat.spotify;
   return plaat;
 }
 
