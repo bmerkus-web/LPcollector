@@ -8,14 +8,17 @@ const PX_PER_KAFT = { y: 70, x: 90 };
 // Dezelfde stand, maar zijwaarts: wat nog achter zit staat rechts en iets hoger,
 // de voorste zwaait naar links weg.
 function opzijStand(s) {
+  // De voorste komt dichter naar je toe (groter), de rest staat vlak erachter.
+  const VOORUIT = 110;
   const voor = s.draai < 4;
   if (voor) {
     const slag = Math.min(1, (4 - s.draai) / 82);
     const uit = Math.max(0, s.y - 30) / 90;
-    return `translate3d(${(-(slag * 150 + uit * 200)).toFixed(1)}px, 0, ${(slag * 30).toFixed(1)}px) rotateY(${(slag * 62).toFixed(1)}deg)`;
+    return `translate3d(${(-(slag * 170 + uit * 200)).toFixed(1)}px, 0, ${(VOORUIT * (1 - slag) + slag * 30).toFixed(1)}px) rotateY(${(slag * 62).toFixed(1)}deg)`;
   }
   const a = -s.y / 13;
-  return `translate3d(${(a * 34).toFixed(1)}px, ${(a * -3).toFixed(1)}px, ${s.z.toFixed(1)}px) rotateY(${(-Math.min(a, 1) * 4).toFixed(1)}deg)`;
+  const z = VOORUIT * Math.max(0, 1 - a) + s.z * 0.5;
+  return `translate3d(${(Math.min(a, 1) * 46 + Math.max(0, a - 1) * 30).toFixed(1)}px, 0, ${z.toFixed(1)}px) rotateY(${(-Math.min(a, 1) * 4).toFixed(1)}deg)`;
 }
 
 export class Bak {

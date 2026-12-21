@@ -12,6 +12,7 @@ import { rangschik } from './match.js';
 import { telling, kaftenInVak, kaftKleur, plekOpFoto, sorteer, SORTERINGEN, draai, terugOpPlek, meestGedraaid } from './kaft.js';
 import { Bak } from './bak.js';
 import { Panorama } from './panorama.js';
+import { xOpHoogte } from './ruggen.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const maak = (tag, klasse, tekst) => {
@@ -878,6 +879,49 @@ function vakPlattegrond(vak) {
   return grid;
 }
 
+// De foto van het vak, over de hele hoogte van de platen, met deze rug omlijnd.
+// Breder dan het scherm: schuif ernaartoe, de rug staat al in het midden.
+async function vulVakFoto(doos, plaat) {
+  if (!plaat.fotoId || !plaat.rugBox) return;
+  const m = await fotoMeta(plaat.fotoId);
+  if (!m) return;
+  const bereik = m.bereik ?? { boven: 0, onder: m.hoogte, midden: m.hoogte / 2 };
+  const hoog = Math.max(1, bereik.onder - bereik.boven);
+  // Minstens de breedte van het blad; dan wordt de strook hoger, nooit afgesneden.
+  doos.hidden = false;
+  const schaal = Math.max(150 / hoog, doos.clientWidth / m.breedte);
+  doos.style.height = `${(hoog * schaal).toFixed(0)}px`;
+  const b = plaat.rugBox;
+  const hl = b.helling_links ?? 0;
+  const hr = b.helling_rechts ?? 0;
+  const punten = [bereik.boven, bereik.onder].flatMap((y) => [[xOpHoogte({ x: b.x_links, helling: hl }, y, bereik.midden), y]]);
+  const rechts = [bereik.onder, bereik.boven].map((y) => [xOpHoogte({ x: b.x_rechts, helling: hr }, y, bereik.midden), y]);
+  const rand = [...punten, ...rechts].map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
+  const binnen = maak('div', 'binnen');
+  binnen.style.width = `${m.breedte * schaal}px`;
+  binnen.style.height = `${hoog * schaal}px`;
+  const img = maak('img');
+  img.alt = '';
+  img.src = m.url;
+  img.style.cssText = `width:${m.breedte * schaal}px;height:${m.hoogte * schaal}px;top:${-bereik.boven * schaal}px`;
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', `0 ${bereik.boven} ${m.breedte} ${hoog}`);
+  svg.setAttribute('preserveAspectRatio', 'none');
+  const vlak = document.createElementNS(ns, 'path');
+  vlak.setAttribute('d', `M0,${bereik.boven}H${m.breedte}V${bereik.onder}H0Z M${rand.split(' ').join(' L')}Z`);
+  vlak.setAttribute('fill-rule', 'evenodd');
+  vlak.setAttribute('class', 'donker');
+  const lijn = document.createElementNS(ns, 'polygon');
+  lijn.setAttribute('points', rand);
+  lijn.setAttribute('class', 'rand');
+  svg.append(vlak, lijn);
+  binnen.append(img, svg);
+  doos.append(binnen);
+  const midden = ((b.x_links + b.x_rechts) / 2) * schaal;
+  doos.scrollLeft = Math.max(0, midden - doos.clientWidth / 2);
+}
+
 async function openPlaat(plaat) {
   const dlg = $('#plaatDialoog');
   const el = $('.inhoud', dlg);
@@ -907,6 +951,10 @@ async function openPlaat(plaat) {
   kop.append(hoes, tekst);
   el.append(kop);
   el.append(maak('div', `status-band ${plaat.status}`));
+  const vakFoto = maak('div', 'vakfoto');
+  vakFoto.hidden = true;
+  el.append(vakFoto);
+  vulVakFoto(vakFoto, plaat);
 
   // Kandidaten bij twijfel (of om een andere te kiezen)
   if (plaat.kandidaten?.length) {
