@@ -1,4 +1,4 @@
-// Beeldherkenning van ruggen en hoezen via de Claude API, rechtstreeks vanuit de browser.
+// Beeldherkenning van ruggen en hoezen via de Claude API of de OpenAI API, rechtstreeks vanuit de browser.
 // De SDK wordt pas geladen bij de eerste foto, zodat de app ook zonder netwerk opent.
 // Als artifact gaat de vraag via Claude zelf (capaciteit "sample"): geen API-sleutel nodig.
 import { alsArtifact, capaciteit } from './omgeving.js';
@@ -12,6 +12,74 @@ export const NIVEAUS = {
   beste: { model: 'claude-opus-5-5', effort: 'medium', terugval: true },
 };
 const SDK_URL = 'https://esm.sh/@anthropic-ai/sdk@1.23.0';
+
+// Modellen van OpenAI (Responses API), te kiezen naast de Claude-niveaus.
+export const OPENAI_MODELLEN = {
+  'gpt-6-luna': { naam: 'GPT-6 Luna', effort: 'medium' },
+  'gpt-6.1-terra': { naam: 'GPT-6.1 Terra', effort: 'medium' },
+  'gpt-6.2-sol': { naam: 'GPT-6.2 Sol', effort: 'medium' },
+  'gpt-6.3-astra': { naam: 'GPT-6.3 Astra', effort: 'medium' },
+};
+const OPENAI_URL = 'https://api.openai.com/v1/responses';
+
+export function aanbiederVan(niveau) {
+  return niveau in OPENAI_MODELLEN ? 'openai' : 'claude';
+}
+
+// Prijzen in dollar per miljoen tokens: invoer, gelezen uit de cache, uitvoer.
+// Bronnen: de prijspagina's van Anthropic en OpenAI (standaard, december 2026).
+export const PRIJZEN = {
+  'claude-haiku-5-5': [0.1, 0.01, 0.5],
+  'claude-sonnet-5-5': [2, 0.2, 10],
+  'claude-opus-5-5': [4, 0.4, 20],
+  'gpt-6-luna': [0.1, 0.01, 0.5],
+  'gpt-6.1-terra': [1, 0.05, 5],
+  'gpt-6.2-sol': [2, 0.1, 10],
+  'gpt-6.3-astra': [8, 0.4, 40],
+};
+
+// Kosten van één antwoord uit het gemelde gebruik. Claude telt cache apart van
+// input_tokens; OpenAI telt de gecachte tokens mee in input_tokens.
+export function kostenVan(model, usage = {}) {
+  const sleutel = Object.keys(PRIJZEN).sort((a, b) => b.length - a.length).find((k) => String(model ?? '').startsWith(k));
+  const uitvoer = usage.output_tokens ?? 0;
+  let gewoon;
+  let cache;
+  let schrijf = 0;
+  if (usage.input_tokens_details) {
+    cache = usage.input_tokens_details.cached_tokens ?? 0;
+    gewoon = (usage.input_tokens ?? 0) - cache;
+  } else {
+    cache = usage.cache_read_input_tokens ?? 0;
+    schrijf = usage.cache_creation_input_tokens ?? 0;
+    gewoon = usage.input_tokens ?? 0;
+  }
+  const invoer = gewoon + cache + schrijf;
+  if (!sleutel) return { model: model ?? '?', invoer, uitvoer, dollar: null };
+  const [p, pc, pu] = PRIJZEN[sleutel];
+  const dollar = (gewoon * p + cache * pc + schrijf * p * 1.25 + uitvoer * pu) / 1e6;
+  return { model: sleutel, invoer, uitvoer, dollar };
+}
+
+// Wie de kosten bijhoudt (de app); krijgt per antwoord { model, soort, invoer, uitvoer, dollar }.
+let kostenTeller = null;
+export function zetKostenTeller(fn) {
+  kostenTeller = fn;
+}
+function meldKosten(model, usage, soort) {
+  if (!kostenTeller || !usage) return;
+  try {
+    kostenTeller({ ...kostenVan(model, usage), soort, tijd: Date.now() });
+  } catch {
+    // Bijhouden mag de herkenning nooit breken.
+  }
+}
+
+let doeFetch = null;
+// Voor tests: een nagebootste fetch gebruiken (null = de echte).
+export function zetFetch(f) {
+  doeFetch = f;
+}
 
 let laadSdk = () => import(SDK_URL);
 
@@ -175,12 +243,23 @@ export function verzoekVoor(niveau, inhoud, schema) {
   return verzoek;
 }
 
-async function vraag(apiSleutel, inhoud, schema, niveau) {
+// Een sleutel voor de aanbieder: los meegegeven (Claude) of { claude, openai }.
+function sleutelVoor(sleutels, aanbieder) {
+  if (typeof sleutels === 'string' || sleutels == null) return aanbieder === 'claude' ? sleutels ?? '' : '';
+  return sleutels[aanbieder] ?? '';
+}
+
+// Delen van een vraag: { beeld: base64 } of { tekst }.
+async function vraag(sleutels, delen, schema, niveau, soort) {
+  if (aanbiederVan(niveau) === 'openai') return vraagOpenAI(sleutelVoor(sleutels, 'openai'), delen, schema, niveau, soort);
+  const apiSleutel = sleutelVoor(sleutels, 'claude');
   if (!apiSleutel) throw new Error('Geen Claude API-sleutel ingesteld');
   const { default: Anthropic } = await laadSdk();
   const client = new Anthropic({ apiKey: apiSleutel, dangerouslyAllowBrowser: true });
+  const inhoud = delen.map((d) => (d.beeld != null ? beeldBlok(d.beeld) : { type: 'text', text: d.tekst }));
   try {
     const antwoord = await client.beta.messages.create(verzoekVoor(niveau, inhoud, schema));
+    meldKosten(antwoord.model ?? (NIVEAUS[niveau] ?? NIVEAUS.beste).model, antwoord.usage, soort);
     return leesAntwoord(antwoord);
   } catch (fout) {
     if (Anthropic.AuthenticationError && fout instanceof Anthropic.AuthenticationError) {
@@ -191,6 +270,58 @@ async function vraag(apiSleutel, inhoud, schema, niveau) {
     }
     throw fout;
   }
+}
+
+export function openaiVerzoek(model, delen, schema) {
+  return {
+    model,
+    input: [{
+      role: 'user',
+      content: delen.map((d) => (d.beeld != null
+        ? { type: 'input_image', image_url: `data:image/jpeg;base64,${d.beeld}`, detail: 'high' }
+        : { type: 'input_text', text: d.tekst })),
+    }],
+    reasoning: { effort: OPENAI_MODELLEN[model]?.effort ?? 'medium' },
+    text: { format: { type: 'json_schema', name: 'antwoord', strict: true, schema } },
+    max_output_tokens: 16000,
+    store: false,
+  };
+}
+
+// Haalt de JSON uit een antwoord van de Responses API, of geeft een duidelijke fout.
+export function leesOpenAI(json) {
+  if (json.status === 'incomplete') {
+    throw new Error(json.incomplete_details?.reason === 'max_output_tokens' ? 'Antwoord afgebroken' : 'Antwoord onvolledig');
+  }
+  const delen = (json.output ?? []).filter((o) => o.type === 'message').flatMap((o) => o.content ?? []);
+  if (delen.some((c) => c.type === 'refusal')) throw new Error('Herkenning geweigerd');
+  const tekst = delen.find((c) => c.type === 'output_text')?.text;
+  if (!tekst) throw new Error('Leeg antwoord');
+  return JSON.parse(tekst);
+}
+
+async function vraagOpenAI(apiSleutel, delen, schema, model, soort) {
+  if (!apiSleutel) throw new Error('Geen OpenAI API-sleutel ingesteld');
+  let r;
+  try {
+    r = await (doeFetch ?? globalThis.fetch)(OPENAI_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiSleutel}` },
+      body: JSON.stringify(openaiVerzoek(model, delen, schema)),
+    });
+  } catch {
+    throw new Error('Geen verbinding met OpenAI');
+  }
+  const json = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const fout = json.error ?? {};
+    if (r.status === 401) throw new Error('OpenAI API-sleutel klopt niet');
+    if (fout.code === 'insufficient_quota') throw new Error('Geen tegoed meer bij OpenAI');
+    if (r.status === 429) throw new Error('Even te veel verzoeken, probeer zo opnieuw');
+    throw new Error(`OpenAI: ${fout.message ?? r.status}`);
+  }
+  meldKosten(json.model ?? model, json.usage, soort);
+  return leesOpenAI(json);
 }
 
 function beeldBlok(base64) {
@@ -205,7 +336,7 @@ export async function leesRuggen(apiSleutel, beeld, niveau = 'beste', stroken = 
   const tekst = ruggenPrompt(beeld.breedte, beeld.hoogte);
   const json = alsArtifact()
     ? await vraagViaArtifact(beeld, tekst, RUGGEN_SCHEMA)
-    : await vraag(apiSleutel, [beeldBlok(beeld.base64), { type: 'text', text: tekst }], RUGGEN_SCHEMA, niveau);
+    : await vraag(apiSleutel, [{ beeld: beeld.base64 }, { tekst }], RUGGEN_SCHEMA, niveau, 'ruggen');
   return schoonRuggen(json?.ruggen ?? [], beeld.breedte);
 }
 
@@ -214,7 +345,7 @@ async function leesStroken(apiSleutel, foto, niveau, { blad, ruggen, overzicht }
   const tekst = strokenPrompt(ruggen.length);
   const json = alsArtifact()
     ? await vraagViaArtifact([beeld, blad], tekst, STROKEN_SCHEMA)
-    : await vraag(apiSleutel, [beeldBlok(beeld.base64), beeldBlok(blad.base64), { type: 'text', text: tekst }], STROKEN_SCHEMA, niveau);
+    : await vraag(apiSleutel, [{ beeld: beeld.base64 }, { beeld: blad.base64 }, { tekst }], STROKEN_SCHEMA, niveau, 'ruggen');
   return voegSamen(ruggen, json?.stroken ?? []);
 }
 
@@ -231,5 +362,5 @@ export function schoonRuggen(ruggen, breedte) {
 
 export async function leesHoes(apiSleutel, beeld, niveau = 'beste') {
   if (alsArtifact()) return vraagViaArtifact(beeld, HOES_PROMPT, HOES_SCHEMA);
-  return vraag(apiSleutel, [beeldBlok(beeld.base64), { type: 'text', text: HOES_PROMPT }], HOES_SCHEMA, niveau);
+  return vraag(apiSleutel, [{ beeld: beeld.base64 }, { tekst: HOES_PROMPT }], HOES_SCHEMA, niveau, 'hoes');
 }
