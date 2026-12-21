@@ -442,6 +442,26 @@ test('Artifact-opslag: de kast (vakken en namen) wordt ook bewaard', async () =>
   assert.deepEqual(await o.alle(), [{ id: 'a' }]);
 });
 
+// ---------- Bijwerken ----------
+// Na een nieuwe versie kon de browser een nieuwe index.html met een oude app.js uit
+// zijn cache combineren (GitHub Pages: max-age=600). De app crashte bij het starten
+// en de kast leek leeg, terwijl de platen er nog waren.
+test('Servicewerker vraagt de server altijd naar de nieuwste versie', () => {
+  const sw = fs.readFileSync('sw.js', 'utf8');
+  assert.match(sw, /cache:\s*'no-cache'/);
+});
+
+test('Start de app niet, dan haalt de pagina de bestanden vers op en herlaadt', () => {
+  const html = fs.readFileSync('index.html', 'utf8');
+  const kop = html.slice(0, html.indexOf('</head>'));
+  assert.match(kop, /__lpGestart/);
+  assert.match(kop, /cache:\s*'reload'/);
+  assert.match(kop, /location\.reload\(\)/);
+  const app = fs.readFileSync('js/app.js', 'utf8');
+  const start = app.slice(app.indexOf('function start()'));
+  assert.match(start.slice(0, start.indexOf('\n}\n')), /window\.__lpGestart = true;/);
+});
+
 // ---------- Codestijl ----------
 test('Geen code achter een //-commentaar', () => {
   const files = fs.readdirSync('js').filter((f) => f.endsWith('.js')).map((f) => 'js/' + f);
