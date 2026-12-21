@@ -565,6 +565,7 @@ async function verwerkRugFoto(jpeg, vak, modus = 'erbij') {
         platen: staat.platen,
         discogs: discogs(),
         nieuwId: db.nieuwId,
+        bijVerhuizen: (info) => vraagVerhuizen(info, vak),
         bijVoortgang: (lijst) => {
           neemOp(lijst);
           // Zodra de ruggen bekend zijn: meteen naar de eerste nieuwe kaft.
@@ -597,10 +598,33 @@ async function verwerkRugFoto(jpeg, vak, modus = 'erbij') {
     } catch (e) {
       staat.bezig.delete(vak);
       verversOverzicht();
-      meld(e.message ?? String(e));
+      if (!e.geannuleerd) meld(e.message ?? String(e));
     }
   });
   return keten;
+}
+
+// Staan platen van deze foto al in een ander vak? Dan kiest de gebruiker of ze
+// verhuizen of blijven staan. Het blad sluiten zonder keuze stopt de hele scan.
+function vraagVerhuizen({ aantal, vanVakken }, vak) {
+  return new Promise((klaar, mislukt) => {
+    const dlg = $('#bewerkDialoog');
+    let gekozen = false;
+    const kies = (waarde) => () => {
+      gekozen = true;
+      klaar(waarde);
+    };
+    const van = vanVakken.map(vakNaam).join(', ');
+    const lijst = maak('div', 'bewerklijst');
+    lijst.append(
+      keuzeKnop('verplaats', 'Verhuizen', `Van ${van} naar ${vakNaam(vak)}`, kies(true)),
+      keuzeKnop('plus', 'Laten staan', 'Hier komen ze erbij als nieuwe platen (dubbel)', kies(false)),
+    );
+    toonBlad(`${aantal} ${aantal === 1 ? 'plaat staat' : 'platen staan'} al in een ander vak`, lijst);
+    dlg.addEventListener('close', () => {
+      if (!gekozen) mislukt(Object.assign(new Error('Geannuleerd'), { geannuleerd: true }));
+    }, { once: true });
+  });
 }
 
 // ---------- Hoes van één plaat ----------

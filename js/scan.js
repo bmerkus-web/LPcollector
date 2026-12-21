@@ -179,16 +179,28 @@ async function identificeerAlle(paren, discogs, bijVoortgang, lijst) {
   }
 }
 
+// Horen er platen uit een ander vak bij deze foto, dan beslist de gebruiker of ze
+// verhuizen (true) of blijven staan, waarna de rug een nieuwe plaat wordt (false).
+// Platen die in dit vak zelf alleen "niet gezien" waren, verhuizen zonder vraag.
+async function magVerhuizen(vakId, platen, bijVerhuizen) {
+  const andere = [...platen].filter((p) => p.vakId !== vakId);
+  if (!andere.length) return true;
+  return bijVerhuizen({ aantal: andere.length, vanVakken: [...new Set(andere.map((p) => p.vakId))] });
+}
+
 // Verwerkt de ruggen van één extra foto van een vak: overlap met het vak overslaan,
 // platen uit een ander vak verhuizen, de rest achteraan in het vak zetten en
 // identificeren. Geeft de nieuwe en de verhuisde platen terug.
-export async function verwerkRuggen({ foto, ruggen, vakId, platen, discogs, nieuwId, bijVoortgang = () => {} }) {
+export async function verwerkRuggen({ foto, ruggen, vakId, platen, discogs, nieuwId, bijVoortgang = () => {}, bijVerhuizen = async () => true }) {
   const bestaande = platenInVak(platen, vakId);
   const gelezen = ruggen.map((r) => ({ rugTekst: r.tekst, artiest: r.artiest, titel: r.titel }));
   const overslaan = overlap(bestaande, gelezen);
   const elders = platen.filter((p) => p.vakId !== vakId || p.nietGezien);
   const rest = ruggen.slice(overslaan);
   const uitElders = zoekVerhuisd(rest.map(lezingVan), elders);
+  if (!(await magVerhuizen(vakId, uitElders.values(), bijVerhuizen))) {
+    for (const [k, p] of [...uitElders]) if (p.vakId !== vakId) uitElders.delete(k);
+  }
   let positie = volgendePositie(platen, vakId);
   const nieuwe = [];
   const verhuisd = [];
@@ -217,12 +229,19 @@ export async function verwerkRuggen({ foto, ruggen, vakId, platen, discogs, nieu
 // Een vak opnieuw gescand: de foto is nu de waarheid. Bekende platen houden hun
 // gegevens en krijgen hun nieuwe plek, platen uit andere vakken verhuizen hierheen,
 // wat er niet meer staat is "niet gezien", de rest is nieuw.
-export async function verwerkOpnieuw({ foto, ruggen, vakId, platen, discogs, nieuwId, bijVoortgang = () => {} }) {
+export async function verwerkOpnieuw({ foto, ruggen, vakId, platen, discogs, nieuwId, bijVoortgang = () => {}, bijVerhuizen = async () => true }) {
   const oud = platenInVak(platen, vakId);
   const inVak = new Set(oud);
   const elders = platen.filter((p) => !inVak.has(p));
   const lezingen = ruggen.map(lezingVan);
   const { uitkomst, nietGezien } = vergelijkVak(oud, lezingen, elders);
+  const verhuizen = uitkomst.filter((u) => u.soort === 'verhuisd' && u.plaat.vakId !== vakId);
+  if (verhuizen.length && !(await magVerhuizen(vakId, verhuizen.map((u) => u.plaat), bijVerhuizen))) {
+    for (const u of verhuizen) {
+      u.soort = 'nieuw';
+      u.plaat = null;
+    }
+  }
   const nieuwe = [];
   const bijgewerkt = [];
   const verhuisd = [];
