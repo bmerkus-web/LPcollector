@@ -150,6 +150,11 @@ export const DIENSTEN = {
   bandcamp: 'Bandcamp',
 };
 
+// Het album-id uit een gedeelde Spotify-link (Delen → Link kopiëren) of een spotify:album:-adres.
+export function spotifyIdVan(tekst) {
+  return String(tekst ?? '').match(/open\.spotify\.com\/(?:intl-[a-z-]+\/)?album\/([A-Za-z0-9]{10,})|spotify:album:([A-Za-z0-9]{10,})/)?.slice(1).find(Boolean) ?? null;
+}
+
 // Zoekresultaten van Apple (iTunes Search) in de vorm van Spotify-albums.
 export function appleAlsAlbums(json) {
   return (json?.results ?? []).filter((r) => r.collectionViewUrl).map((r) => ({
@@ -271,7 +276,10 @@ export class Spotify {
       await new Promise((ok) => setTimeout(ok, wacht * 1000));
       return this.verzoek(pad, poging + 1);
     }
-    if (!r.ok) throw new Error(`Spotify gaf fout ${r.status}`);
+    if (!r.ok) {
+      const uitleg = (await r.json().catch(() => null))?.error?.message;
+      throw new Error(`Spotify gaf fout ${r.status}${uitleg ? `: ${uitleg}` : ''}`);
+    }
     return r.json();
   }
 

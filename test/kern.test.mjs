@@ -1053,3 +1053,17 @@ test('Spotify: een ongeldig ververstoken ontkoppelt', async () => {
   await assert.rejects(s.zoekAlbums('a', 'b'));
   assert.equal(s.gekoppeld, false);
 });
+
+test('Spotify: een fout toont de uitleg van Spotify (bv. bij 403)', async () => {
+  const opslag = spotifyOpslag({ toegang: 'A', ververs: 'R', verloopt: Date.now() + 3600000 });
+  const s = new sp.Spotify(opslag, async () => ({ ok: false, status: 403, json: async () => ({ error: { status: 403, message: 'Active premium subscription required for the owner of the app.' } }) }));
+  await assert.rejects(s.zoekAlbums('a', 'b'), /403.*premium subscription required/);
+});
+
+test('Spotify-link plakken: album-id uit een gedeelde link, ook met tekst eromheen', () => {
+  assert.equal(sp.spotifyIdVan('https://open.spotify.com/album/4LH4d3cOWNNsVw41Gqt2kv?si=abc'), '4LH4d3cOWNNsVw41Gqt2kv');
+  assert.equal(sp.spotifyIdVan('Kijk: https://open.spotify.com/intl-nl/album/1dHyd8ZgpyUBuCYp5YyK8Z'), '1dHyd8ZgpyUBuCYp5YyK8Z');
+  assert.equal(sp.spotifyIdVan('spotify:album:1dHyd8ZgpyUBuCYp5YyK8Z'), '1dHyd8ZgpyUBuCYp5YyK8Z');
+  assert.equal(sp.spotifyIdVan('https://open.spotify.com/track/1dHyd8ZgpyUBuCYp5YyK8Z'), null);
+  assert.equal(sp.spotifyIdVan('Work Out'), null);
+});

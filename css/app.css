@@ -611,3 +611,8 @@ body.plaatst #plekKaart { visibility: hidden; }
 .soorten button { border: 0; background: transparent; color: var(--zacht); font: inherit; font-size: 13px; font-weight: 600; padding: 5px 10px; border-radius: 999px; cursor: pointer; }
 .soorten button[aria-pressed="true"] { background: var(--vlak); color: var(--ink); }
 #spotifyKaart .rij { display: flex; gap: 12px; align-items: center; }
+.plakrij { display: flex; gap: 8px; margin-top: 12px; }
+.plakveld { flex: 1; font: inherit; font-size: 16px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--rand); background: var(--vlak2); color: var(--ink); }
+.plakveld.fout { border-color: var(--accent); }
+.plakrij + .dienst { display: inline-block; margin-top: 10px; }
+.leeg.klein { font-size: 14px; padding: 12px 0; }
