@@ -515,3 +515,30 @@ dialog.blad::backdrop { background: rgba(20, 14, 8, 0.5); }
 body.plaatst #plekKaart { visibility: hidden; }
 .tabs button { position: relative; }
 .tabs .teller { position: absolute; top: 4px; left: calc(50% + 6px); }
+
+/* Vakken met een eigen naam: een lijst in plaats van een raster */
+.kastgrid { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
+.vak .naam { right: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kiesvak { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.kiesvak button { font-size: 16px; padding: 6px; text-align: center; overflow-wrap: anywhere; color: var(--ink); }
+.kiesvak button.nieuw { background: transparent; border: 2px dashed color-mix(in srgb, var(--zacht) 50%, transparent); color: var(--accent); gap: 4px; font-size: 14px; }
+.kiesvak button.nieuw svg { width: 22px; height: 22px; }
+.minikast { grid-template-columns: repeat(4, 1fr); }
+.kastleeg { width: 100%; border: 2px dashed color-mix(in srgb, var(--zacht) 50%, transparent); border-radius: 18px; background: transparent; cursor: pointer; font: inherit; }
+.kastleeg svg { color: var(--accent); }
+.vakkop h1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vakkop .titel { min-width: 0; }
+
+/* Waarschuwing: iets is niet bewaard */
+.pilknop.waarschuw { border-color: #c8402f; color: #c8402f; }
+.pilknop.waarschuw .stip { background: #c8402f; animation: knipper 1.2s ease-in-out infinite; }
+.naamveld {
+  display: block; width: 100%; margin: 14px 0 4px; padding: 12px 14px; font: inherit; font-size: 18px;
+  color: var(--ink); background: var(--vlak2); border: 1px solid var(--rand); border-radius: 12px;
+}
+/* Zwevend boven de tabs, op elk scherm. */
+#nietBewaard:not([hidden]) {
+  position: fixed; z-index: 30; left: 50%; transform: translateX(-50%);
+  bottom: calc(var(--tabs) + 10px); box-shadow: 0 6px 18px var(--schaduw); background: var(--vlak);
+}
+#melding:not([hidden]) + #nietBewaard { bottom: calc(var(--tabs) + 78px); }

@@ -16,6 +16,8 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-25** (zelf) Na herladen waren alle platen weg in de artifact. Oorzaak: de platen stonden onder een pad dat in de artifact-database een document is en geen lijst, dus elk opslaan mislukte. Nu een geldig pad, ook de kast in de database, een strenge nagebootste database in de tests, een knop "Niet bewaard" met nieuwe pogingen, een waarschuwing bij herladen zolang iets niet bewaard is, en op de website een verzoek om blijvende opslag.
+- **LP-26** (zelf) Vakken met een eigen naam: toevoegen, hernoemen en verwijderen (platen mee naar een ander vak of ook weg). Het lege raster is weg; een oud raster houdt alleen de vakken met platen.
 - **LP-22** (zelf) Plaat op een andere plek terugzetten, op drie manieren. *Opnieuw scannen*: "Hele vak opnieuw" herkent platen die binnen het vak of uit een ander vak verhuisd zijn, nieuwe platen, en markeert wat er niet meer staat als "niet gezien"; ook "Foto erbij" haalt platen uit een ander vak weg. *Verplaatsen*: via ⋯ een vak kiezen en in de bak "Ervoor" of "Erna" tikken. *Draaien*: de plaat gaat "uit de kast" (gestreept in de bak, teller op het tabblad); bij terugzetten kies je "Op zijn plek" of "Ergens anders".
 - **LP-23** (zelf) Lijst met meest gedraaide platen onder Favorieten, met daarboven de platen die nu uit de kast zijn.
 - **LP-21** (zelf) Plaat samenvoegen met de vorige of volgende (als een scheve rug als twee platen is gezien) of verwijderen, via de knop ⋯ bij de plaat. De best herkende blijft, met de rug over beide; je blijft op dezelfde plek in het vak.

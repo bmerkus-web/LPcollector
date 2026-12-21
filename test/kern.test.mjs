@@ -4,7 +4,7 @@ import fs from 'node:fs';
 
 import { verwerkteMaat, rondEven } from '../js/beeld.js';
 import { normaliseer, gelijkenis, splitsDiscogsTitel, scoreKandidaat, statusVoor, rangschik, overlap } from '../js/match.js';
-import { vakNaam, alleVakken, platenInVak, volgendePositie, plekInVak, verschuif } from '../js/kast.js';
+import { vakNaam, alleVakken, platenInVak, volgendePositie, plekInVak, verschuif, kastVan, ruimOp, naamVan, voorstelNaam, nieuwVak, hernoemVak, zonderVak, verhuisVak } from '../js/kast.js';
 import { zoek, facetten, decennium } from '../js/zoeken.js';
 import { zoekParams, naarPlaat, Discogs } from '../js/discogs.js';
 import { leesAntwoord, schoonRuggen, leesRuggen, zetSdkLader, RUGGEN_SCHEMA, verzoekVoor, NIVEAUS } from '../js/herkenning.js';
@@ -343,21 +343,103 @@ test('Kaften: telling per vak, filter op niet herkend, vaste kleur per artiest',
   assert.match(kaftKleur(''), /^hsl\(/);
 });
 
+// ---------- Vakken ----------
+test('Oud raster wordt een lijst met alleen de vakken waar platen in staan', () => {
+  const kast = kastVan({ rijen: 4, kolommen: 4 });
+  assert.equal(kast.vakken.length, 16);
+  const platen = [{ id: 'a', vakId: '0-0' }, { id: 'b', vakId: '2-1' }];
+  assert.deepEqual(ruimOp(kast, platen).vakken, [{ id: '0-0', naam: 'A1' }, { id: '2-1', naam: 'B3' }]);
+});
+
+test('Niets opgeslagen: een lege kast, zonder raster', () => {
+  assert.deepEqual(kastVan(null), { vakken: [] });
+  assert.deepEqual(ruimOp(kastVan(null), []), { vakken: [] });
+});
+
+test('Lege vakken in een nieuwe kast blijven bestaan; een vak van een plaat komt erbij', () => {
+  const kast = { vakken: [{ id: 'v1', naam: 'Boven' }, { id: 'v2', naam: 'Onder' }] };
+  const uit = ruimOp(kastVan(kast), [{ id: 'a', vakId: '1-0' }]);
+  assert.deepEqual(uit.vakken.map((v) => v.naam), ['Boven', 'Onder', 'A2']);
+});
+
+test('Vak toevoegen, hernoemen en verwijderen', () => {
+  let kast = { vakken: [] };
+  assert.equal(voorstelNaam(kast), 'Vak 1');
+  kast = nieuwVak(kast, 'v1', '');
+  assert.equal(naamVan(kast, 'v1'), 'Vak 1');
+  kast = nieuwVak(kast, 'v2', '  Jazz  ');
+  assert.equal(naamVan(kast, 'v2'), 'Jazz');
+  assert.equal(voorstelNaam(kast), 'Vak 3');
+  kast = hernoemVak(kast, 'v1', 'Rock');
+  assert.equal(naamVan(kast, 'v1'), 'Rock');
+  assert.equal(hernoemVak(kast, 'v1', '   '), kast);
+  kast = zonderVak(kast, 'v1');
+  assert.deepEqual(kast.vakken, [{ id: 'v2', naam: 'Jazz' }]);
+  assert.equal(naamVan(kast, '2-1'), 'B3');
+});
+
+test('Platen van een vak verhuizen achteraan in een ander vak', () => {
+  const platen = [
+    { id: 'a', vakId: 'v1', positie: 1 }, { id: 'b', vakId: 'v1', positie: 0, nietGezien: true },
+    { id: 'c', vakId: 'v2', positie: 0 },
+  ];
+  const mee = verhuisVak(platen, 'v1', 'v2');
+  assert.deepEqual(mee.map((p) => p.id), ['b', 'a']);
+  assert.deepEqual(platen.map((p) => [p.id, p.vakId, p.positie]), [['a', 'v2', 2], ['b', 'v2', 1], ['c', 'v2', 0]]);
+});
+
 // ---------- Opslag ----------
-test('Artifact-opslag schrijft elke plaat op het privépad van de gebruiker', async () => {
-  const { artifactOpslag } = await import('../js/opslag.js');
+// Een nagebootste artifact-database die, net als de echte, paden controleert:
+// een lijst heeft een oneven aantal delen, een document een even aantal.
+function strengeDb() {
   const geschreven = new Map();
-  const db = {
-    collection: (pad) => ({ get: async () => ({ docs: [...geschreven].filter(([k]) => k.startsWith(pad)).map(([, v]) => ({ data: () => Object.freeze(v) })) }) }),
-    doc: (pad) => ({ set: async (v) => geschreven.set(pad, v), delete: async () => geschreven.delete(pad) }),
+  const delen = (pad) => pad.split('/').filter(Boolean).length;
+  return {
+    geschreven,
+    collection(pad) {
+      if (delen(pad) % 2 === 0) throw new Error(`db collection(): "${pad}" is een document`);
+      return {
+        get: async () => ({
+          metadata: { fromCache: false },
+          docs: [...geschreven]
+            .filter(([k]) => k.startsWith(pad + '/') && delen(k) === delen(pad) + 1)
+            .map(([, v]) => ({ data: () => Object.freeze({ ...v }) })),
+        }),
+      };
+    },
+    doc(pad) {
+      if (delen(pad) % 2 === 1) throw new Error(`db doc(): "${pad}" is een lijst`);
+      return {
+        get: async () => ({ exists: geschreven.has(pad), data: () => (geschreven.has(pad) ? Object.freeze({ ...geschreven.get(pad) }) : undefined) }),
+        set: async (v) => { geschreven.set(pad, v); },
+        delete: async () => { geschreven.delete(pad); },
+      };
+    },
   };
+}
+
+test('Artifact-opslag: platen bewaren en terugladen met geldige paden', async () => {
+  const { artifactOpslag } = await import('../js/opslag.js');
+  const db = strengeDb();
   const o = artifactOpslag(db, 'u1');
   await o.bewaarVeel([{ id: 'a', titel: 'X' }, { id: 'b', titel: 'Y' }]);
-  assert.deepEqual([...geschreven.keys()], ['data/users/u1/platen/a', 'data/users/u1/platen/b']);
+  assert.equal(db.geschreven.size, 2);
+  for (const k of db.geschreven.keys()) assert.ok(k.startsWith('data/users/u1/'), k);
   await o.verwijder('a');
   const alle = await o.alle();
   assert.deepEqual(alle, [{ id: 'b', titel: 'Y' }]);
   alle[0].titel = 'Z';
+});
+
+test('Artifact-opslag: de kast (vakken en namen) wordt ook bewaard', async () => {
+  const { artifactOpslag } = await import('../js/opslag.js');
+  const db = strengeDb();
+  const o = artifactOpslag(db, 'u1');
+  assert.equal(await o.haalKast(), null);
+  await o.bewaarKast({ vakken: [{ id: 'v1', naam: 'Boven' }] });
+  await o.bewaarVeel([{ id: 'a' }]);
+  assert.deepEqual(await o.haalKast(), { vakken: [{ id: 'v1', naam: 'Boven' }] });
+  assert.deepEqual(await o.alle(), [{ id: 'a' }]);
 });
 
 // ---------- Codestijl ----------

@@ -12,7 +12,9 @@ Web-app voor de telefoon om een platencollectie te catalogiseren:
 2. **Vak** – bovenaan de foto als brede strook, met de huidige rug oplichtend; sleep over de ruggen om te bladeren.
    Daaronder de platenbak: sleep omlaag (of opzij) en de voorste hoes slaat om. Groen = herkend, geel = twijfel,
    grijs = onleesbaar. "Niet herkend" toont alleen die; fotografeer de hoes of vul zelf in.
-3. **Platenkast** – per vak de foto met een statusstreepje per rug, en de hele kast in één oogopslag.
+3. **Platenkast** – je eigen vakken, elk met een naam, de foto en een statusstreepje per rug. *Vak toevoegen* (of
+   *Nieuw vak* bij scannen); via ⋯ in een vak hernoem je het, maak je het leeg of verwijder je het (de platen
+   gaan dan mee naar een ander vak, of worden ook verwijderd).
 4. **Collectie** – alle hoezen, met zoeken, filters (herkend, decennium, genre), sorteren en raster of lijst.
    Bij zoeken licht de kast op waar de platen staan; een hoes opent het vak bij die plaat.
 5. **Draaien en verplaatsen** – *Draaien* haalt een plaat "uit de kast"; *Terugzetten* zet hem op zijn plek
@@ -24,10 +26,11 @@ Web-app voor de telefoon om een platencollectie te catalogiseren:
 - **Claude API-sleutel**: maak er een aan in de Claude Console (console.anthropic.com → API keys).
 - **Herkenning**: Zuinig (Haiku, < €0,01 per vak), Gebalanceerd (Sonnet, standaard) of Beste (Opus, leest versleten ruggen het best).
 - **Discogs-token**: discogs.com → Settings → Developers → *Generate new token*.
-- **Platenkast**: aantal rijen en kolommen (ook via *Vak toevoegen*) (vakken). Vakken heten A1, B1, … (kolom = letter, rij = nummer, van boven).
 
 Sleutels blijven op de telefoon (localStorage). Foto's gaan alleen naar de Claude API voor de herkenning;
-de collectie zelf staat in IndexedDB op de telefoon, met exporteren/importeren als back-up.
+de collectie zelf staat in IndexedDB op de telefoon (als artifact: in de privédatabase van de artifact), met
+exporteren/importeren als back-up. Lukt opslaan niet, dan verschijnt *Niet bewaard*; de app probeert het
+opnieuw en waarschuwt bij herladen.
 
 ## Ontwikkelen
 ```
