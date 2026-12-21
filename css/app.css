@@ -272,6 +272,8 @@ button.pil { cursor: pointer; }
 
 /* Foto van het vak als strook: lager op een kort scherm, zodat het vak past */
 #vak { --pano: clamp(100px, 15svh, 176px); }
+/* In het vak past alles tussen de kop en de tabbalk: geen extra ruimte om te scrollen */
+main:has(#vak.actief) { padding-bottom: calc(var(--tabs) + 10px); }
 
 /* Foto van het vak als strook */
 .panorama {
@@ -319,11 +321,12 @@ button.pil { cursor: pointer; }
 
 /* De platenbak: hoezen achter elkaar, de voorste rechtop */
 .bak {
-  position: relative; margin: 0 -16px; height: clamp(210px, calc(100svh - 345px - var(--pano)), 480px); overflow: hidden;
+  --b: var(--bakh, clamp(210px, calc(100svh - 345px - var(--pano)), 480px));
+  position: relative; margin: 0 -16px; height: var(--b); overflow: hidden;
   perspective: 900px; perspective-origin: 50% 0%;
   background: radial-gradient(120% 70% at 50% 0%, var(--bg) 40%, var(--vlak2));
   touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab;
-  --kaft: max(130px, min(64vw, calc(100svh - 460px - var(--pano)), 300px));
+  --kaft: max(130px, min(64vw, calc(var(--b) - 115px), 300px));
 }
 .bak.sleept { cursor: grabbing; }
 .bak:has(.kaften:empty) { display: none; }
@@ -569,7 +572,7 @@ body.plaatst #plekKaart { visibility: hidden; }
 /* Opzij bladeren: de bak loopt naar beneden weg, zodat de rij laag blijft en de voorste groter wordt */
 .bak:has(.kaften[data-richting="opzij"]) {
   perspective-origin: 50% 100%;
-  --kaft: max(150px, min(70vw, calc(100svh - 420px - var(--pano)), 320px));
+  --kaft: max(150px, min(70vw, calc(var(--b) - 75px), 320px));
 }
 
 /* Plaatblad: tik op de hoes voor andere versies */

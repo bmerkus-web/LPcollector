@@ -671,9 +671,30 @@ function zichtbareKaften() {
   return staat.plaatsen ? lijst.filter((p) => p.id !== staat.plaatsen) : lijst;
 }
 
+// De platenbak vult precies wat er onder de kop en boven de plekkaart en de tabbalk
+// overblijft, zodat je in het vak niet hoeft te scrollen, wat de kop ook doet
+// (een lange naam, een tweede regel) en op welk toestel je zit.
+function pasBakAan() {
+  if (!actief('vak')) return;
+  const bak = $('#bak');
+  if (!bak || !bak.offsetParent) return;
+  const kaart = $('#plekKaart');
+  const kaartHoogte = kaart.hidden ? 0 : kaart.offsetHeight + 4;
+  const top = bak.getBoundingClientRect().top + scrollY;
+  const vrij = innerHeight - top - kaartHoogte - $('.tabs').offsetHeight - 10;
+  $('#vak').style.setProperty('--bakh', `${Math.round(Math.max(190, Math.min(480, vrij)))}px`);
+}
+
+let bakPlan = 0;
+function planBakAan() {
+  cancelAnimationFrame(bakPlan);
+  bakPlan = requestAnimationFrame(pasBakAan);
+}
+
 function renderVak() {
   const id = staat.vak;
   if (!id) return;
+  planBakAan();
   const t = telling(staat.platen, id);
   $('#vakTitel').textContent = vakNaam(id);
   const weg = staat.platen.filter((p) => p.vakId === id && p.nietGezien).length;
@@ -2212,7 +2233,12 @@ function start() {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') bak.ga(bak.index - 1);
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown') bak.ga(bak.index + 1);
   });
-  addEventListener('resize', () => { if (actief('vak')) renderPanorama(); });
+  addEventListener('resize', () => { if (actief('vak')) renderPanorama(); planBakAan(); });
+  addEventListener('orientationchange', planBakAan);
+  if (window.ResizeObserver) {
+    const kijker = new ResizeObserver(planBakAan);
+    for (const el of ['#plekKaart', '.vakkop', '#vakStand', '#panorama']) kijker.observe($(el));
+  }
 
   // Instellingen
   $('#claudeSleutel').onchange = (e) => { opslag.claude = e.target.value; };
