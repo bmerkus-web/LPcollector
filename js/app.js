@@ -1451,6 +1451,17 @@ function start() {
     bijWissel,
     bijTik: (i) => { const p = staat.lijst?.[i]; if (p) openPlaat(p); },
   });
+  const zetRichting = (r) => {
+    bak.zetRichting(r);
+    $('#richting').innerHTML = icoon(r === 'opzij' ? 'opzij' : 'omlaag');
+    $('#richting').setAttribute('aria-label', r === 'opzij' ? 'Bladeren opzij' : 'Bladeren omlaag');
+  };
+  zetRichting(localStorage.getItem('lp.bladeren') === 'opzij' ? 'opzij' : 'omlaag');
+  $('#richting').onclick = () => {
+    const nieuw = bak.richting === 'opzij' ? 'omlaag' : 'opzij';
+    localStorage.setItem('lp.bladeren', nieuw);
+    zetRichting(nieuw);
+  };
   panorama = new Panorama($('#panorama'), { bijSlepen: bijSlepenFoto, bijLos: bijLosFoto });
 
   // Navigatie

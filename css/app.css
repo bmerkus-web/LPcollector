@@ -263,9 +263,12 @@ button.pil { cursor: pointer; }
 .pil.open.aan { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 .vakstand.leeg { display: none; }
 
+/* Foto van het vak als strook: lager op een kort scherm, zodat het vak past */
+#vak { --pano: clamp(100px, 15svh, 176px); }
+
 /* Foto van het vak als strook */
 .panorama {
-  position: relative; height: 176px; margin: 0 -16px; overflow: hidden; touch-action: pan-y;
+  position: relative; height: var(--pano); margin: 0 -16px; overflow: hidden; touch-action: pan-y;
   background: #14110e; cursor: grab; user-select: none; -webkit-user-select: none;
   --x: 0px; --top: 0px; --pijl: 50%;
 }
@@ -309,11 +312,11 @@ button.pil { cursor: pointer; }
 
 /* De platenbak: hoezen achter elkaar, de voorste rechtop */
 .bak {
-  position: relative; margin: 0 -16px; height: clamp(280px, calc(100svh - 500px), 480px); overflow: hidden;
+  position: relative; margin: 0 -16px; height: clamp(210px, calc(100svh - 345px - var(--pano)), 480px); overflow: hidden;
   perspective: 900px; perspective-origin: 50% 0%;
   background: radial-gradient(120% 70% at 50% 0%, var(--bg) 40%, var(--vlak2));
   touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab;
-  --kaft: max(170px, min(64vw, calc(100svh - 615px), 300px));
+  --kaft: max(130px, min(64vw, calc(100svh - 460px - var(--pano)), 300px));
 }
 .bak.sleept { cursor: grabbing; }
 .bak:has(.kaften:empty) { display: none; }
@@ -542,3 +545,7 @@ body.plaatst #plekKaart { visibility: hidden; }
   bottom: calc(var(--tabs) + 10px); box-shadow: 0 6px 18px var(--schaduw); background: var(--vlak);
 }
 #melding:not([hidden]) + #nietBewaard { bottom: calc(var(--tabs) + 78px); }
+
+/* Bladeren omlaag of opzij */
+.vakstand .richting { margin-left: auto; width: 38px; height: 34px; border: 1px solid var(--rand); border-radius: 999px; background: var(--vlak); color: var(--ink); display: grid; place-items: center; cursor: pointer; padding: 0; }
+.vakstand .richting svg { width: 20px; height: 20px; }

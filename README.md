@@ -10,7 +10,7 @@ Web-app voor de telefoon om een platencollectie te catalogiseren:
    Staat er al iets in het vak, kies dan *Hele vak opnieuw* (verhuisde platen gaan mee, wat weg is wordt
    "niet gezien") of *Foto erbij* (het volgende stuk van het vak).
 2. **Vak** – bovenaan de foto als brede strook, met de huidige rug oplichtend; sleep over de ruggen om te bladeren.
-   Daaronder de platenbak: sleep omlaag (of opzij) en de voorste hoes slaat om. Groen = herkend, geel = twijfel,
+   Daaronder de platenbak: bladeren omlaag of opzij (knop naast de tellers) en de voorste hoes slaat om. Groen = herkend, geel = twijfel,
    grijs = onleesbaar. "Niet herkend" toont alleen die; fotografeer de hoes of vul zelf in.
 3. **Platenkast** – je eigen vakken, elk met een naam, de foto en een statusstreepje per rug. *Vak toevoegen* (of
    *Nieuw vak* bij scannen); via ⋯ in een vak hernoem je het, maak je het leeg of verwijder je het (de platen
