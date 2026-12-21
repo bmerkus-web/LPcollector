@@ -38,6 +38,19 @@ export const PRIJZEN = {
   'gpt-6.3-astra': [8, 0.4, 40],
 };
 
+// Een gemiddeld vak, voor de schatting per vak in Instellingen: ongeveer 20.000
+// tokens invoer (foto's en opdracht) en 6.000 tokens uitvoer (antwoord en nadenken).
+export const VAK_TOKENS = { invoer: 20000, uitvoer: 6000 };
+
+// Geschatte kosten van één vak als tekst in dollars, of null bij een onbekend model.
+export function kostenPerVak(model) {
+  const sleutel = Object.keys(PRIJZEN).sort((a, b) => b.length - a.length).find((k) => String(model ?? '').startsWith(k));
+  if (!sleutel) return null;
+  const [invoer, , uitvoer] = PRIJZEN[sleutel];
+  const dollar = (VAK_TOKENS.invoer * invoer + VAK_TOKENS.uitvoer * uitvoer) / 1e6;
+  return `$${dollar.toFixed(dollar < 0.01 ? 3 : 2).replace('.', ',')}`;
+}
+
 // Kosten van één antwoord uit het gemelde gebruik. Claude telt cache apart van
 // input_tokens; OpenAI telt de gecachte tokens mee in input_tokens.
 export function kostenVan(model, usage = {}) {
