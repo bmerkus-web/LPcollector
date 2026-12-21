@@ -549,3 +549,15 @@ body.plaatst #plekKaart { visibility: hidden; }
 /* Bladeren omlaag of opzij */
 .vakstand .richting { margin-left: auto; width: 38px; height: 34px; border: 1px solid var(--rand); border-radius: 999px; background: var(--vlak); color: var(--ink); display: grid; place-items: center; cursor: pointer; padding: 0; }
 .vakstand .richting svg { width: 20px; height: 20px; }
+
+/* De foto van het vak in het plaatblad */
+.vakfoto { max-height: 260px; margin: 12px -2px 0; overflow-x: auto; overflow-y: hidden; border-radius: 12px; background: #14110e; scrollbar-width: none; }
+.vakfoto::-webkit-scrollbar { display: none; }
+.vakfoto .binnen { position: relative; }
+.vakfoto img { position: absolute; left: 0; display: block; max-width: none; }
+.vakfoto svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.vakfoto .donker { fill: rgba(0, 0, 0, 0.5); }
+.vakfoto .rand { fill: none; stroke: var(--accent); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+
+/* Opzij bladeren: de bak loopt naar beneden weg, zodat de rij laag blijft en de voorste groter wordt */
+.bak:has(.kaften[data-richting="opzij"]) { perspective-origin: 50% 100%; }
