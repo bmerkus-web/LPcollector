@@ -138,10 +138,53 @@ export function plaatsIn(platen, plaat, vakId, doelId, kant = 'na') {
   return rij;
 }
 
+// Zoveel van de breedte van een buur gaat naar een ingevoegde plaat: van elke
+// buur een vijfde als er aan beide kanten een buur op de foto staat, anders een kwart.
+const AANDEEL_BEIDE = 0.2;
+const AANDEEL_ENKEL = 0.25;
+
+// Geeft een ingevoegde plaat een plek op de foto, tussen zijn buren, door die een
+// klein beetje smaller te maken. Zonder buur op de foto blijft hij zonder plek.
+function knijpIn(nieuw, links, rechts) {
+  const heeft = (p) => (p?.rugBox && p.fotoId ? p : null);
+  let l = heeft(links);
+  let r = heeft(rechts);
+  if (l && r && l.fotoId !== r.fotoId) r = null;
+  if (!l && !r) return;
+  const breed = (p) => p.rugBox.x_rechts - p.rugBox.x_links;
+  const box = {};
+  if (l && r) {
+    l.rugBox.x_rechts -= breed(l) * AANDEEL_BEIDE;
+    r.rugBox.x_links += breed(r) * AANDEEL_BEIDE;
+    box.x_links = l.rugBox.x_rechts;
+    box.x_rechts = r.rugBox.x_links;
+  } else if (l) {
+    const oud = l.rugBox.x_rechts;
+    l.rugBox.x_rechts -= breed(l) * AANDEEL_ENKEL;
+    box.x_links = l.rugBox.x_rechts;
+    box.x_rechts = oud;
+  } else {
+    const oud = r.rugBox.x_links;
+    r.rugBox.x_links += breed(r) * AANDEEL_ENKEL;
+    box.x_links = oud;
+    box.x_rechts = r.rugBox.x_links;
+  }
+  const hl = l?.rugBox.helling_rechts ?? r?.rugBox.helling_links;
+  const hr = r?.rugBox.helling_links ?? l?.rugBox.helling_rechts;
+  if (hl !== undefined) {
+    box.helling_links = hl;
+    box.helling_rechts = hr;
+  }
+  nieuw.rugBox = box;
+  nieuw.fotoId = (l ?? r).fotoId;
+}
+
 // Een lege plaat invoegen, vóór of na een andere plaat (doelId), voor een plaat
 // die op de foto ontbrak. Geeft de nieuwe plaat en alle platen met een andere plek terug.
 export function voegLegeIn(platen, vakId, doelId, kant, id, nu = Date.now()) {
   const nieuw = { id, vakId, positie: 0, artiest: '', titel: '', status: 'onbekend', toegevoegd: nu };
   const veranderd = plaatsIn(platen, nieuw, vakId, doelId, kant);
+  const i = veranderd.indexOf(nieuw);
+  knijpIn(nieuw, veranderd[i - 1], veranderd[i + 1]);
   return { nieuw, veranderd };
 }
