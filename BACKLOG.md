@@ -1,11 +1,11 @@
 # Backlog
 
 ## Open
+- **LP-38** (zelf) Logo: plaat en arm vormen samen een G. Vier voorstellen gemaakt; na de keuze het app-icoon en de kop aanpassen.
 - **LP-32** Sterren of notitie later in Discogs gewijzigd: de app neemt die niet over zolang hij er zelf al een heeft.
 - **LP-24** Twee exemplaren van dezelfde plaat: bij opnieuw scannen kan de tweede nu als "verhuisd" worden gezien.
 - **LP-18** Herkenning per strook testen met een echte API-sleutel op vak 1 en vak 2: hoeveel ruggen goed gelezen, per niveau (samen met LP-16).
 - **LP-19** Gebogen ruggen (platen die in een waaier staan): randen in twee stukken zoeken (boven en onder) in plaats van één rechte schuine lijn.
-- **LP-20** Naam van de app: eventueel "Groef" zoals in het ontwerp.
 - **LP-16** Herkenning per niveau vergelijken op dezelfde foto's (hoeveel ruggen goed, wat het kost), om het standaardniveau te kiezen.
 - **LP-1** (zelf) Doorlopend scannen: tijdens het langs de kast bewegen automatisch elke ~2 s een foto, met de bestaande overlapdetectie. (Het live camerabeeld is met LP-12 vervallen; zou terug moeten als aparte modus.)
 - **LP-2** De plek in de kast ook in een notitieveld van de Discogs-collectie zetten, als back-up van de locatie.
@@ -17,6 +17,7 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-20** (zelf) De app heet Groef (titel, kop, beginscherm, export). Database, cache en adres van de site blijven gelijk, zodat platen en koppelingen blijven werken.
 - **LP-34** Spotify getest met het echte account: koppelen, album vinden en direct openen werken (na LP-37).
 - **LP-37** (zelf) Spotify-zoeken gaf "403 Insufficient client scope": Spotify weigert sinds kort market=from_token. Nu een vast land (NL) en bij het koppelen de scope user-read-private; een oud token zonder die scope vraagt om opnieuw koppelen.
 - **LP-36** (zelf) Spotify gaf 403 (sinds februari 2026 eist Spotify voor apps in ontwikkelmodus Premium bij de eigenaar en een gebruiker op de lijst). De app toont nu de uitleg van Spotify. Directe albumlink zonder de API: via het vergrootglas een gedeelde Spotify-link plakken; kom je terug van zoeken in Spotify, dan staat dat blad al open. Daarna gaat de groene knop direct naar het album.

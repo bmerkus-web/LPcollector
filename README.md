@@ -1,6 +1,8 @@
-# LP Collector
+# Groef
 
 Live: https://bmerkus-web.github.io/LPcollector/ (GitHub Pages, branch main).
+
+Voorheen "LP Collector"; repository en adres van de site heten nog zo.
 
 Web-app voor de telefoon om een platencollectie te catalogiseren:
 

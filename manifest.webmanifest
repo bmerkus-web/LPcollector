@@ -1,6 +1,6 @@
 {
-  "name": "LP Collector",
-  "short_name": "Platen",
+  "name": "Groef",
+  "short_name": "Groef",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
