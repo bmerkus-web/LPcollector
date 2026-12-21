@@ -976,19 +976,22 @@ function openBewerk(p) {
   };
   if (i >= 0 && inVak[i - 1]) lijst.append(buur(inVak[i - 1], -1));
   if (i >= 0 && inVak[i + 1]) lijst.append(buur(inVak[i + 1], 1));
-  lijst.append(keuzeKnop('plus', 'Plaat ervoor invoegen', 'Voor een plaat die op de foto ontbrak', () => voegPlaatIn(p, 'voor')));
+  lijst.append(keuzeKnop('plus', 'Plaat ervoor invoegen', 'Met een foto van de hoes', () => voegPlaatIn(p, 'voor')));
   lijst.append(keuzeKnop('plus', 'Plaat erna invoegen', '', () => voegPlaatIn(p, 'na')));
   lijst.append(keuzeKnop('weg', 'Verwijderen', '', () => verwijderMetBuur(p), 'gevaar'));
   toonBlad(p.titel || p.gelezen?.titel || (i >= 0 ? `Plek ${i + 1}` : 'Plaat'), lijst);
 }
 
-// Een lege plaat naast deze zetten en meteen openen, om in te vullen via een
-// hoesfoto of zoeken.
+// Een lege plaat naast deze zetten en meteen de hoesfoto vragen, om hem te laten
+// herkennen. De fotokeuze moet binnen de tik zelf opengaan, dus voordat er iets
+// wordt afgewacht. Annuleer je de foto, dan blijft de lege plaat open om in te vullen.
 async function voegPlaatIn(naast, kant) {
   const { nieuw, veranderd } = voegLegeIn(staat.platen, naast.vakId, naast.id, kant, db.nieuwId());
+  neemOp([nieuw]);
   staat.alleenOpen = false;
   staat.huidig = nieuw.id;
   staat.bakSleutel = null;
+  vraagHoes(nieuw);
   geluid.goed();
   await bewaarPlaten(veranderd);
   openPlaat(nieuw);
