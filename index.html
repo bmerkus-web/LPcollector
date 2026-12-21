@@ -13,6 +13,35 @@
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon.svg">
   <link rel="stylesheet" href="css/app.css">
+  <script>
+    // Herstel na een update: de browser kan een nieuwe pagina combineren met oude
+    // scripts uit zijn cache. Dan start de app niet (__lpGestart blijft leeg) en lijkt
+    // de kast leeg. Haal dan eenmalig alles vers op en herlaad.
+    (function () {
+      function herstel() {
+        try {
+          if (window.__lpGestart || window.LP_ARTIFACT) return;
+          var vorige = Number(sessionStorage.getItem('lp.herstel') || 0);
+          if (Date.now() - vorige < 60000) return;
+          sessionStorage.setItem('lp.herstel', String(Date.now()));
+          var urls = performance.getEntriesByType('resource')
+            .map(function (e) { return e.name; })
+            .filter(function (u) { return u.indexOf(location.origin) === 0 && /\.(js|css)(\?|$)/.test(u); });
+          urls.push(new URL('js/app.js', location.href).href, new URL('css/app.css', location.href).href);
+          Promise.all(urls.map(function (u) { return fetch(u, { cache: 'reload' }).catch(function () {}); }))
+            .then(function () { location.reload(); });
+        } catch (e) {
+          // Zonder sessionStorage of fetch: niets doen.
+        }
+      }
+      addEventListener('error', function (e) {
+        // Alleen scriptfouten en scripts of stijlen die niet laden; geen kapotte plaatjes.
+        var doel = e.target && e.target.tagName;
+        if (e instanceof ErrorEvent || doel === 'SCRIPT' || doel === 'LINK') setTimeout(herstel, 1000);
+      }, true);
+      addEventListener('load', function () { setTimeout(herstel, 4000); });
+    })();
+  </script>
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
