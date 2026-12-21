@@ -25,11 +25,20 @@ Web-app voor de telefoon om een platencollectie te catalogiseren:
    notitie, en voegt niets dubbel toe.
 8. **Plaat** – tik op Details voor sterren, een opmerking, de vakfoto, gegevens, nummers en iets over de artiest.
    Sterren en opmerking gaan ook naar Discogs. Tik op de hoes om een andere versie te kiezen.
+9. **Digitaal draaien** – de groene knop opent het album in Spotify, het knopje bij een nummer alleen dat nummer.
+   Staat het album niet op Spotify, dan wordt de knop grijs en toont hij Apple Music (als het daar staat), de
+   YouTube-video's van Discogs en zoeklinks naar Spotify, YouTube Music, Deezer en Bandcamp. Met het vergrootglas
+   kies je zelf een ander album op Spotify. Digitaal draaien telt mee bij de meest gedraaide platen (binnen een
+   half uur niet dubbel), maar de plaat blijft in de kast; in Favorieten kies je Alles, Plaat of Digitaal.
 
 ## Instellen
 - **Claude API-sleutel**: maak er een aan in de Claude Console (console.anthropic.com → API keys).
 - **Herkenning**: Zuinig (Haiku, < €0,01 per vak), Gebalanceerd (Sonnet, standaard) of Beste (Opus, leest versleten ruggen het best).
 - **Discogs-token**: discogs.com → Settings → Developers → *Generate new token*.
+- **Spotify**: Instellingen → Spotify → *Koppelen*, eenmalig inloggen. De app gebruikt de Client ID van de eigen
+  Spotify-app (developer.spotify.com, redirect `https://bmerkus-web.github.io/LPcollector/`, de eigenaar staat bij
+  User Management). Geen geheim in de app (PKCE). Zonder koppeling, en in de artifact, opent de knop de zoekfunctie
+  van Spotify.
 
 Sleutels blijven op de telefoon (localStorage). Foto's gaan alleen naar de Claude API voor de herkenning;
 de collectie zelf staat in IndexedDB op de telefoon (als artifact: in de privédatabase van de artifact), met

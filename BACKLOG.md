@@ -1,6 +1,7 @@
 # Backlog
 
 ## Open
+- **LP-34** Spotify alleen getest met een nagebootste Spotify: controleren met het echte account (inloggen, albums vinden, nummers koppelen).
 - **LP-32** Sterren of notitie later in Discogs gewijzigd: de app neemt die niet over zolang hij er zelf al een heeft.
 - **LP-24** Twee exemplaren van dezelfde plaat: bij opnieuw scannen kan de tweede nu als "verhuisd" worden gezien.
 - **LP-18** Herkenning per strook testen met een echte API-sleutel op vak 1 en vak 2: hoeveel ruggen goed gelezen, per niveau (samen met LP-16).
@@ -17,6 +18,7 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-33** (zelf) Digitaal draaien: een groene knop bij elke plaat opent het album in Spotify (eenmalig koppelen, PKCE), en in de plaatkaart kan elk nummer apart. Niet op Spotify: Apple Music, de YouTube-video's van Discogs en zoeklinks; zelf een ander album kiezen kan ook. Telt mee bij de meest gedraaide, met onderscheid Plaat/Digitaal.
 - **LP-30** (zelf) Sterren en een opmerking per plaat, ook naar Discogs. Bij het koppelen haalt de app je hele Discogs-collectie op: een plaat die er al in staat (ook een andere persing van hetzelfde album) gebruikt dat exemplaar met de bestaande sterren en notitie. Het plaatblad toont gegevens, nummers en het profiel van de artiest; de versies zitten achter een tik op de hoes. Sorteren op beoordeling.
 - **LP-31** (zelf) Vak: bak dichter onder de foto, de hoes groter (opzij), en subtielere schaduw en vervaging rond de kaart eronder.
 - **LP-29** (zelf) Opzij bladeren: lagere rij, de voorste hoes komt naar voren en is groter. In het plaatblad staat de foto van het vak over de hele hoogte van de platen, met de rug omlijnd (schuifbaar als de foto breder is dan het scherm).
