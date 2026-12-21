@@ -7,7 +7,7 @@ import { normaliseer, gelijkenis, splitsDiscogsTitel, scoreKandidaat, statusVoor
 import { vakNaam, alleVakken, platenInVak, volgendePositie, plekInVak, verschuif, kastVan, ruimOp, naamVan, voorstelNaam, nieuwVak, hernoemVak, zonderVak, verhuisVak } from '../js/kast.js';
 import { zoek, facetten, decennium } from '../js/zoeken.js';
 import { zoekParams, naarPlaat, Discogs, exemplaarVan, vindInCollectie, gewoneTekst } from '../js/discogs.js';
-import { leesAntwoord, schoonRuggen, leesRuggen, leesHoes, zetSdkLader, zetFetch, zetKostenTeller, RUGGEN_SCHEMA, HOES_SCHEMA, verzoekVoor, NIVEAUS, OPENAI_MODELLEN, openaiVerzoek, leesOpenAI, kostenVan, aanbiederVan } from '../js/herkenning.js';
+import { leesAntwoord, schoonRuggen, leesRuggen, leesHoes, zetSdkLader, zetFetch, zetKostenTeller, RUGGEN_SCHEMA, HOES_SCHEMA, verzoekVoor, NIVEAUS, OPENAI_MODELLEN, VAK_TOKENS, kostenPerVak, openaiVerzoek, leesOpenAI, kostenVan, aanbiederVan } from '../js/herkenning.js';
 import { verwerkRuggen, identificeer, kies, teSynchroniseren, neemOver, koppelExemplaar, opruimLijst } from '../js/scan.js';
 import { draaiDigitaal, aantalGedraaid, meestGedraaid as meestGedraaidSoort, DIGITAAL_PAUZE } from '../js/kaft.js';
 import * as sp from '../js/spotify.js';
@@ -1195,4 +1195,18 @@ test('Claude: kosten gemeld met het model dat het antwoord gaf', async () => {
   } finally {
     zetKostenTeller(null);
   }
+});
+
+test('Herkenning: elke keuze toont de kosten per vak, uit dezelfde prijstabel', () => {
+  const html = fs.readFileSync('index.html', 'utf8');
+  const modellen = { ...Object.fromEntries(Object.entries(NIVEAUS).map(([n, v]) => [n, v.model])), ...Object.fromEntries(Object.keys(OPENAI_MODELLEN).map((m) => [m, m])) };
+  assert.ok(VAK_TOKENS.invoer > 0 && VAK_TOKENS.uitvoer > 0);
+  for (const [niveau, model] of Object.entries(modellen)) {
+    const regel = html.split('\n').find((r) => r.includes(`name="niveau" value="${niveau}"`));
+    assert.ok(regel, niveau);
+    const bedrag = kostenPerVak(model);
+    assert.ok(regel.includes(`ca. ${bedrag} per vak`), `${niveau}: ${regel}`);
+    assert.ok(!/miljoen/.test(regel), niveau);
+  }
+  assert.equal(kostenPerVak('onbekend-model'), null);
 });
