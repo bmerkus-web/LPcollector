@@ -57,7 +57,7 @@ h2 { font-family: var(--kop); font-size: 19px; font-weight: 800; margin: 0 0 6px
   border: 0; background: none; padding: 6px 0; cursor: pointer;
   font-family: var(--kop); font-size: 19px; font-weight: 800; letter-spacing: -0.02em;
 }
-.merk svg { width: 30px; height: 30px; color: #1c1915; }
+.merk svg { width: 100px; height: 33px; }
 .pilknop {
   white-space: nowrap;
   display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 14px; cursor: pointer;

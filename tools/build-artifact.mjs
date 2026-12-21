@@ -10,6 +10,7 @@ fs.rmSync(doel, { recursive: true, force: true });
 fs.mkdirSync(doel, { recursive: true });
 for (const map of ['js', 'css']) fs.cpSync(path.join(wortel, map), path.join(doel, map), { recursive: true });
 fs.copyFileSync(path.join(wortel, 'icon.svg'), path.join(doel, 'icon.svg'));
+fs.copyFileSync(path.join(wortel, 'favicon.ico'), path.join(doel, 'favicon.ico'));
 
 let html = fs.readFileSync(path.join(wortel, 'index.html'), 'utf8');
 // Geen manifest en servicewerker in een artifact; wel de vlag vóór de app start.
