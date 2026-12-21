@@ -18,6 +18,7 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-37** (zelf) Spotify-zoeken gaf "403 Insufficient client scope": Spotify weigert sinds kort market=from_token. Nu een vast land (NL) en bij het koppelen de scope user-read-private; een oud token zonder die scope vraagt om opnieuw koppelen.
 - **LP-36** (zelf) Spotify gaf 403 (sinds februari 2026 eist Spotify voor apps in ontwikkelmodus Premium bij de eigenaar en een gebruiker op de lijst). De app toont nu de uitleg van Spotify. Directe albumlink zonder de API: via het vergrootglas een gedeelde Spotify-link plakken; kom je terug van zoeken in Spotify, dan staat dat blad al open. Daarna gaat de groene knop direct naar het album.
 - **LP-35** (zelf) Vergrootglas (ander album op Spotify) deed niets zichtbaar: het blad ging pas open na het zoeken, en een fout viel achter de plaatkaart. Nu gaat het blad meteen open, staat een fout erin, en is de knop groter.
 - **LP-33** (zelf) Digitaal draaien: een groene knop bij elke plaat opent het album in Spotify (eenmalig koppelen, PKCE), en in de plaatkaart kan elk nummer apart. Niet op Spotify: Apple Music, de YouTube-video's van Discogs en zoeklinks; zelf een ander album kiezen kan ook. Telt mee bij de meest gedraaide, met onderscheid Plaat/Digitaal.
