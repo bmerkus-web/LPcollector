@@ -802,6 +802,21 @@ function vraagInvoegen(p) {
   toonBlad(`Waar mist er een? · ${p.titel || p.gelezen?.titel || 'Onbekend'}`, lijst);
 }
 
+// Het bestand is weg, maar staat de foto nog in beeld, dan is hij daaruit te redden.
+async function redFoto(foto) {
+  const { img } = panorama;
+  if (panorama.fotoId !== foto.id || !img.complete || !img.naturalWidth) return;
+  const c = maak('canvas');
+  c.width = foto.breedte;
+  c.height = foto.hoogte;
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.92));
+  if (!blob) return;
+  foto.blob = blob;
+  delete foto.stuk;
+  await bewaarFoto(foto);
+}
+
 // De ruggen op de foto die er al is nakijken, of (vragen) eerst opnieuw verdelen.
 async function kijkVakNa(vak, vragen = false) {
   const inVak = platenInVak(staat.platen, vak);
@@ -811,14 +826,18 @@ async function kijkVakNa(vak, vragen = false) {
     meld('De foto staat niet op dit apparaat');
     return;
   }
+  if (foto.stuk) await redFoto(foto);
+  // Zonder leesbare foto valt er niets na te kijken: dan liever stoppen dan gokken.
+  const grenzen = await grenzenInFoto(foto.blob).catch(() => []);
+  if (!grenzen.length) {
+    meld('Deze foto is niet meer te lezen. Kies Foto, Alleen foto vernieuwen');
+    return;
+  }
   // Een plaat zonder plek hoort er ook bij, als het vak maar één foto heeft.
   const eenFoto = inVak.every((p) => !p.rugBox || p.fotoId === fotoId);
   const platen = inVak.filter((p) => p.fotoId === fotoId || (eenFoto && !p.rugBox));
   const { ruggen } = foto;
-  const [nieuweBeelden, grenzen] = await Promise.all([
-    rugBeelden(foto.blob, ruggen, foto.bereik).catch(() => []),
-    grenzenInFoto(foto.blob).catch(() => []),
-  ]);
+  const nieuweBeelden = await rugBeelden(foto.blob, ruggen, foto.bereik).catch(() => []);
   const oudeBeelden = new Map(platen.filter((p) => p.rugBeeld).map((p) => [p.id, p.rugBeeld]));
   const keuze = await kijkNa({ platen, ruggen, foto, vak, oudeBeelden, nieuweBeelden, grenzen, vragen });
   if (!keuze) return;
@@ -1260,6 +1279,8 @@ function openBewerk(p) {
 // wordt afgewacht. Annuleer je de foto, dan blijft de lege plaat open om in te vullen.
 async function voegPlaatIn(naast, kant) {
   const { nieuw, veranderd } = voegLegeIn(staat.platen, naast.vakId, naast.id, kant, db.nieuwId());
+  // Zijn smalle plek is een gok: bij nakijken krijgt hij een eigen rug.
+  if (nieuw.rugBox) nieuw.plekOnzeker = true;
   neemOp([nieuw]);
   staat.alleenOpen = false;
   staat.huidig = nieuw.id;
