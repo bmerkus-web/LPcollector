@@ -652,6 +652,7 @@ function vernieuwFoto(jpeg, vak) {
       const veranderd = await neemOverOpFoto(keuze, foto, ruggen);
       await bewaarPlaten(veranderd);
       if (staat.vak === vak && actief('vak')) renderPanorama();
+      if (keuze.mist) vraagInvoegen(keuze.mist);
     } catch (e) {
       meld(e.message ?? String(e));
     } finally {
@@ -737,7 +738,12 @@ function kijkNa({ platen, ruggen, foto, vak, oudeBeelden, nieuweBeelden, grenzen
     };
     const links = pijl(-1, 'links', 'Een rug naar links');
     const rechts = pijl(1, 'rechts', 'Een rug naar rechts');
-    const dubbel = maak('small', 'dubbel', 'Hier lijken twee ruggen te staan. Mist er een plaat?');
+    const dubbel = maak('small', 'dubbel', 'Is dit één plaat?');
+    // Staan er toch twee: bewaren wat er is, en dan de ontbrekende plaat invoegen.
+    let mist = null;
+    const nee = maak('button', 'knop');
+    nee.textContent = 'Nee, er mist er een';
+    nee.onclick = () => { mist = regel().plaat; gekozen = true; dlg.close(); };
     const nakijk = maak('div', 'nakijkrij');
     nakijk.append(links, klopt, rechts);
     const over = maak('button', 'knop');
@@ -753,10 +759,13 @@ function kijkNa({ platen, ruggen, foto, vak, oudeBeelden, nieuweBeelden, grenzen
       const p = r.plaat;
       naam.replaceChildren(maak('b', null, p.titel || p.gelezen?.titel || 'Onbekend'), maak('span', null, p.artiest || p.gelezen?.artiest || ''));
       const delen = [open ? `${open} nakijken` : 'Alles nagekeken'];
-      if (vragen && meting.gemeten) delen.push(`rugbeeld raak: ${meting.raak} van ${meting.gemeten}`);
+      if (!platen.some((p) => p.fotoId === foto.id) && meting.gemeten) delen.push(`rugbeeld raak: ${meting.raak} van ${meting.gemeten}`);
       tel.textContent = delen.join(' · ');
       klopt.hidden = !open;
-      dubbel.hidden = !(r.dubbel && r.onzeker);
+      const vraag = !!(r.dubbel && r.onzeker);
+      dubbel.hidden = !vraag;
+      nee.hidden = !vraag;
+      klopt.textContent = vraag ? 'Ja, één plaat' : 'Klopt';
       const kan = (stap) => grenzen.length > 0 && !p.eruit && !!verzet(regels, ankers, huidig, stap);
       links.disabled = !kan(-1);
       rechts.disabled = !kan(1);
@@ -771,16 +780,26 @@ function kijkNa({ platen, ruggen, foto, vak, oudeBeelden, nieuweBeelden, grenzen
       return;
     }
     const inhoud = maak('div', 'nakijken');
-    inhoud.append(tel, doos, naam, dubbel, nakijk, over);
+    inhoud.append(tel, doos, naam, dubbel, nakijk, nee, over);
     toonBlad(vakNaam(vak), inhoud);
     huidig = (onzeker()[0] ?? opFoto()[0]).plaat.id;
     toon(true);
     dlg.addEventListener('close', () => {
       URL.revokeObjectURL(url);
       // Een nieuwe foto alleen na Overnemen; bij de bestaande foto blijft wat is nagekeken.
-      klaar(gekozen || (!vragen && nagekeken.size) ? { regels, ankers } : null);
+      klaar(gekozen || (!vragen && nagekeken.size) ? { regels, ankers, mist } : null);
     }, { once: true });
   });
+}
+
+// Aan welke kant van deze plaat ontbreekt er een? Daarna meteen de hoesfoto.
+function vraagInvoegen(p) {
+  const lijst = maak('div', 'bewerklijst');
+  lijst.append(
+    keuzeKnop('links', 'Links ervan', 'Met een foto van de hoes', () => voegPlaatIn(p, 'voor')),
+    keuzeKnop('rechts', 'Rechts ervan', 'Met een foto van de hoes', () => voegPlaatIn(p, 'na')),
+  );
+  toonBlad(`Waar mist er een? · ${p.titel || p.gelezen?.titel || 'Onbekend'}`, lijst);
 }
 
 // De ruggen op de foto die er al is nakijken, of (vragen) eerst opnieuw verdelen.
@@ -805,6 +824,7 @@ async function kijkVakNa(vak, vragen = false) {
   if (!keuze) return;
   await bewaarPlaten(await neemOverOpFoto(keuze, foto, ruggen));
   if (staat.vak === vak && actief('vak')) renderPanorama();
+  if (keuze.mist) vraagInvoegen(keuze.mist);
 }
 
 // Staan platen van deze foto al in een ander vak? Dan kiest de gebruiker of ze
@@ -1186,6 +1206,8 @@ function toonBlad(titel, inhoud) {
   sluit.onclick = () => dlg.close();
   $('.inhoud', dlg).replaceChildren(sluit, maak('h2', null, titel), inhoud);
   if (!dlg.open) dlg.showModal();
+  // Niet meteen een rand om het kruisje: dat lijkt op een keuze.
+  if (document.activeElement === sluit) sluit.blur();
 }
 
 function keuzeKnop(naam, titel, uitleg, actie, klasse = '') {
