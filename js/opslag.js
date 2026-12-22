@@ -69,12 +69,39 @@ export async function vraagBlijvendeOpslag() {
 }
 
 // Foto's blijven op het apparaat; lukt dat niet (afgeschermde omgeving), dan alleen in het geheugen.
+// Een foto wordt als losse bytes bewaard en niet als Blob: op de iPhone verwijst een
+// Blob naar een bestand, en dat kan verdwijnen als de foto opnieuw wordt bewaard of
+// als de app op de achtergrond heeft gestaan.
 const geheugen = new Map();
+
+// Van foto naar wat er in de database gaat. Zet meteen een Blob terug die in het
+// geheugen staat. Gooit een fout als de Blob niet meer te lezen is.
+export async function naarRecord(foto) {
+  const bytes = await foto.blob.arrayBuffer();
+  if (!bytes.byteLength) throw new Error('Foto is leeg');
+  const type = foto.blob.type || 'image/jpeg';
+  foto.blob = new Blob([bytes], { type });
+  const { blob, stuk, ...rest } = foto;
+  return { ...rest, bytes, type };
+}
+
+// Van de database naar een foto. stuk: het beeld zelf is niet meer te lezen.
+export async function vanRecord(record) {
+  if (!record) return null;
+  const { bytes, type, ...foto } = record;
+  if (bytes) return { ...foto, blob: new Blob([bytes], { type }) };
+  try {
+    await naarRecord(foto);
+    return foto;
+  } catch {
+    return { ...foto, stuk: true };
+  }
+}
 
 export async function bewaarFoto(foto) {
   geheugen.set(foto.id, foto);
   try {
-    await idb.bewaar('fotos', foto);
+    await idb.bewaar('fotos', await naarRecord(foto));
   } catch {
     // Alleen in het geheugen: na herladen is de uitsnede van de rug weg.
   }
@@ -83,7 +110,11 @@ export async function bewaarFoto(foto) {
 export async function haalFoto(id) {
   if (geheugen.has(id)) return geheugen.get(id);
   try {
-    return (await idb.haal('fotos', id)) ?? null;
+    const record = await idb.haal('fotos', id);
+    const foto = await vanRecord(record);
+    // Een foto van vóór deze wijziging: meteen op de nieuwe manier bewaren.
+    if (foto && !foto.stuk && !record.bytes) await bewaarFoto(foto);
+    return foto;
   } catch {
     return null;
   }

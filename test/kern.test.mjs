@@ -1599,3 +1599,18 @@ test('Op maat: gat en geperste rug in hetzelfde stuk lossen op, verzetten en vas
   assert.ok(eigenRug(platen[1], { ...foto, bereik: {} }));
   assert.deepEqual(opMaat(v.regels, ruggen, [], ankers), v.regels, 'zonder randen blijft het oude voorstel');
 });
+
+test('Foto bewaren: als bytes, en een onleesbaar bestand wordt herkend', async () => {
+  const { naarRecord, vanRecord } = await import('../js/opslag.js');
+  const foto = { id: 'f', breedte: 3, blob: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' }) };
+  const record = await naarRecord(foto);
+  assert.ok(record.bytes instanceof ArrayBuffer && !('blob' in record));
+  const terug = await vanRecord(record);
+  assert.equal(terug.blob.type, 'image/jpeg');
+  assert.deepEqual([...new Uint8Array(await terug.blob.arrayBuffer())], [1, 2, 3]);
+  // Een foto van vroeger: nog als Blob bewaard.
+  assert.ok(!(await vanRecord({ id: 'g', blob: foto.blob })).stuk);
+  const kapot = { type: 'image/jpeg', arrayBuffer: async () => { throw new Error('weg'); } };
+  assert.equal((await vanRecord({ id: 'h', blob: kapot, ruggen: [1] })).stuk, true);
+  assert.equal(await vanRecord(undefined), null);
+});
