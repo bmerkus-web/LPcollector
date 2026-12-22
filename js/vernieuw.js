@@ -171,10 +171,11 @@ const middenVan = (b) => (b.x_links + b.x_rechts) / 2;
 export const vastOp = (box) => ({ x: middenVan(box), gewicht: ANKER_VAST, box: { x_links: box.x_links, x_rechts: box.x_rechts } });
 
 // De ankers van een voorstel: Map van plaat-id naar { x, gewicht }.
-export function ankersVan(regels) {
+// zonderVast: eerder bevestigde plekken niet meenemen, dus echt opnieuw beginnen.
+export function ankersVan(regels, zonderVast = false) {
   const uit = new Map();
   for (const { plaat, box, anker } of regels) {
-    if (plaat.plekVast && plaat.rugBox) uit.set(plaat.id, vastOp(plaat.rugBox));
+    if (!zonderVast && plaat.plekVast && plaat.rugBox) uit.set(plaat.id, vastOp(plaat.rugBox));
     else if (anker && box) uit.set(plaat.id, { x: middenVan(box), gewicht: anker });
   }
   return uit;

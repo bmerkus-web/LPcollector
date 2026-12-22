@@ -18,6 +18,7 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-55** (zelf) Nakijken: de pijlen bladeren langs wat nog nagekeken moet worden, net als elders in de app; verschuiven gaat met "Rug naar links" en "Rug naar rechts". Ruggen opnieuw verdelen begint echt opnieuw en vergeet eerder bevestigde plekken.
 - **LP-54** (zelf) Nakijken: een pijl verplaatst de plaat precies één rug, in plaats van hem over twee ruggen op te rekken. Ligt hij al over twee ruggen, dan kiest de pijl een van die twee.
 - **LP-53** (zelf) Zwarte foto bij het nakijken na het invoegen van een plaat: foto's worden als bytes bewaard in plaats van als bestand (dat kan op de iPhone wegvallen), oude foto's worden vanzelf omgezet, een foto die nog in beeld staat wordt gered, en zonder leesbare foto gaat nakijken niet door. Een ingevoegde plaat krijgt bij nakijken een eigen rug.
 - **LP-52** (zelf) Nakijken: bij een brede rug staat er nu "Is dit één plaat?" met "Ja, één plaat" en "Nee, er mist er een"; bij nee kies je de kant en maak je meteen de hoesfoto. De meting van het rugbeeld staat er alleen bij een echt andere foto.

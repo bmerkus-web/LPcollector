@@ -300,6 +300,7 @@ main:has(#vak.actief) { padding-bottom: calc(var(--tabs) + 10px); }
 .dubbel { color: var(--twijfel); }
 .nakijkrij { display: flex; align-items: center; justify-content: center; gap: 12px; }
 .nakijkrij .knop { flex: 1; justify-content: center; }
+.nakijkrij .knop[disabled] { opacity: 0.4; }
 .nakijken > .knop { justify-content: center; }
 .pil .stip.arceer { width: 14px; border-radius: 3px; background: repeating-linear-gradient(135deg, var(--twijfel) 0 3px, transparent 3px 5px); }
 .voorsteltel { margin: 6px 0 0; color: var(--zacht, inherit); font-size: 14px; }

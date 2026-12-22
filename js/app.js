@@ -675,15 +675,17 @@ async function neemOverOpFoto({ regels, ankers }, foto, ruggen) {
 }
 
 // Nakijken op de foto. De platen van de lijst worden precies over de foto verdeeld.
-// "Klopt" legt de plek van deze plaat vast en gaat naar de volgende; de pijlen
-// zetten hem een rug opzij, en de rest schikt zich daaromheen.
+// De pijlen bladeren langs wat nog nagekeken moet worden. "Klopt" legt de plek van
+// deze plaat vast en gaat naar de volgende; "Rug naar links" en "Rug naar rechts"
+// verschuiven hem, en de rest schikt zich daaromheen.
+// opnieuwBeginnen: eerder bevestigde plekken vergeten.
 // Geeft { regels, ankers }, of null als de oude situatie moet blijven.
 // vragen: pas na Overnemen verandert er iets; anders blijft elke bevestiging bewaard.
-function kijkNa({ platen, ruggen, foto, vak, oudeBeelden, nieuweBeelden, grenzen, vragen }) {
+function kijkNa({ platen, ruggen, foto, vak, oudeBeelden, nieuweBeelden, grenzen, vragen, opnieuwBeginnen = false }) {
   return new Promise((klaar) => {
     const begin = stelVoor(platen, ruggen, { oudeBeelden, nieuweBeelden });
     const { meting } = begin;
-    let ankers = ankersVan(begin.regels);
+    let ankers = ankersVan(begin.regels, opnieuwBeginnen);
     let regels = opMaat(begin.regels, ruggen, grenzen, ankers);
     const nagekeken = new Set();
     let huidig = null;
@@ -700,11 +702,14 @@ function kijkNa({ platen, ruggen, foto, vak, oudeBeelden, nieuweBeelden, grenzen
     const dichtst = (x) => opFoto().reduce((p, r) => (Math.abs(midden(r) - x) < Math.abs(midden(p) - x) ? r : p)).plaat.id;
     const regel = () => regels.find((r) => r.plaat.id === huidig);
     const opnieuw = () => { regels = opMaat(begin.regels, ruggen, grenzen, ankers); };
-    // De volgende twijfel rechts van deze plaat, en anders weer van voren.
-    const volgende = () => {
+    // De volgende (1) of vorige (-1) twijfel vanaf deze plaat, rondlopend. Is er geen
+    // twijfel meer, dan gewoon de buurplaat.
+    const volgende = (stap = 1) => {
+      const rij = onzeker().length ? onzeker() : opFoto();
       const k = regels.findIndex((r) => r.plaat.id === huidig);
-      const open = onzeker();
-      return (open.find((r) => regels.indexOf(r) > k) ?? open[0])?.plaat.id ?? huidig;
+      const verder = rij.filter((r) => (regels.indexOf(r) - k) * stap > 0);
+      const doel = stap > 0 ? verder[0] ?? rij[0] : verder[verder.length - 1] ?? rij[rij.length - 1];
+      return doel?.plaat.id ?? huidig;
     };
     const klopt = maak('button', 'knop hoofd');
     klopt.textContent = 'Klopt';
@@ -721,23 +726,36 @@ function kijkNa({ platen, ruggen, foto, vak, oudeBeelden, nieuweBeelden, grenzen
       huidig = volgende();
       toon(true);
     };
-    const pijl = (stap, icoontje, label) => {
+    const blader = (stap, icoontje, label) => {
       const b = maak('button', 'rond');
       b.innerHTML = icoon(icoontje);
       b.setAttribute('aria-label', label);
+      b.onclick = () => {
+        huidig = volgende(stap);
+        geluid.tik();
+        toon(true);
+      };
+      return b;
+    };
+    const vorige = blader(-1, 'links', 'Vorige');
+    const verder = blader(1, 'rechts', 'Volgende');
+    const schuifKnop = (stap, tekst) => {
+      const b = maak('button', 'knop', tekst);
       b.onclick = () => {
         const nieuw = verzet(regels, ankers, huidig, stap);
         if (!nieuw) return;
         ankers = nieuw;
         nagekeken.add(huidig);
-        geluid.tik();
+        geluid.klik();
         opnieuw();
         toon(true);
       };
       return b;
     };
-    const links = pijl(-1, 'links', 'Een rug naar links');
-    const rechts = pijl(1, 'rechts', 'Een rug naar rechts');
+    const links = schuifKnop(-1, 'Rug naar links');
+    const rechts = schuifKnop(1, 'Rug naar rechts');
+    const schuifrij = maak('div', 'nakijkrij');
+    schuifrij.append(links, rechts);
     const dubbel = maak('small', 'dubbel', 'Is dit één plaat?');
     // Staan er toch twee: bewaren wat er is, en dan de ontbrekende plaat invoegen.
     let mist = null;
@@ -745,7 +763,7 @@ function kijkNa({ platen, ruggen, foto, vak, oudeBeelden, nieuweBeelden, grenzen
     nee.textContent = 'Nee, er mist er een';
     nee.onclick = () => { mist = regel().plaat; gekozen = true; dlg.close(); };
     const nakijk = maak('div', 'nakijkrij');
-    nakijk.append(links, klopt, rechts);
+    nakijk.append(vorige, klopt, verder);
     const over = maak('button', 'knop');
     over.onclick = () => { gekozen = true; dlg.close(); };
 
@@ -758,7 +776,8 @@ function kijkNa({ platen, ruggen, foto, vak, oudeBeelden, nieuweBeelden, grenzen
       if (schuif) strook.centreer(midden(r), true);
       const p = r.plaat;
       naam.replaceChildren(maak('b', null, p.titel || p.gelezen?.titel || 'Onbekend'), maak('span', null, p.artiest || p.gelezen?.artiest || ''));
-      const delen = [open ? `${open} nakijken` : 'Alles nagekeken'];
+      const nr = onzeker().indexOf(r) + 1;
+      const delen = [!open ? 'Alles nagekeken' : nr ? `${nr} van ${open} nakijken` : `${open} nakijken`];
       if (!platen.some((p) => p.fotoId === foto.id) && meting.gemeten) delen.push(`rugbeeld raak: ${meting.raak} van ${meting.gemeten}`);
       tel.textContent = delen.join(' · ');
       klopt.hidden = !open;
@@ -780,7 +799,7 @@ function kijkNa({ platen, ruggen, foto, vak, oudeBeelden, nieuweBeelden, grenzen
       return;
     }
     const inhoud = maak('div', 'nakijken');
-    inhoud.append(tel, doos, naam, dubbel, nakijk, nee, over);
+    inhoud.append(tel, doos, naam, dubbel, nakijk, nee, schuifrij, over);
     toonBlad(vakNaam(vak), inhoud);
     huidig = (onzeker()[0] ?? opFoto()[0]).plaat.id;
     toon(true);
@@ -839,7 +858,7 @@ async function kijkVakNa(vak, vragen = false) {
   const { ruggen } = foto;
   const nieuweBeelden = await rugBeelden(foto.blob, ruggen, foto.bereik).catch(() => []);
   const oudeBeelden = new Map(platen.filter((p) => p.rugBeeld).map((p) => [p.id, p.rugBeeld]));
-  const keuze = await kijkNa({ platen, ruggen, foto, vak, oudeBeelden, nieuweBeelden, grenzen, vragen });
+  const keuze = await kijkNa({ platen, ruggen, foto, vak, oudeBeelden, nieuweBeelden, grenzen, vragen, opnieuwBeginnen: vragen });
   if (!keuze) return;
   await bewaarPlaten(await neemOverOpFoto(keuze, foto, ruggen));
   if (staat.vak === vak && actief('vak')) renderPanorama();
