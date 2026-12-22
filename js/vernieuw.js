@@ -167,11 +167,14 @@ export function stelVoor(platen, ruggen, { oudeBeelden = new Map(), nieuweBeelde
 
 const middenVan = (b) => (b.x_links + b.x_rechts) / 2;
 
+// Een plek die de gebruiker heeft bepaald: precies deze rug.
+export const vastOp = (box) => ({ x: middenVan(box), gewicht: ANKER_VAST, box: { x_links: box.x_links, x_rechts: box.x_rechts } });
+
 // De ankers van een voorstel: Map van plaat-id naar { x, gewicht }.
 export function ankersVan(regels) {
   const uit = new Map();
   for (const { plaat, box, anker } of regels) {
-    if (plaat.plekVast && plaat.rugBox) uit.set(plaat.id, { x: middenVan(plaat.rugBox), gewicht: ANKER_VAST });
+    if (plaat.plekVast && plaat.rugBox) uit.set(plaat.id, vastOp(plaat.rugBox));
     else if (anker && box) uit.set(plaat.id, { x: middenVan(box), gewicht: anker });
   }
   return uit;
@@ -194,8 +197,8 @@ export function opMaat(regels, ruggen, grenzen, ankers) {
   });
   if (!delen) return regels;
   const nieuw = new Map(rij.map((r, k) => {
-    const { dubbel, ...box } = delen[k];
-    return [r.plaat.id, { ...r, box, dubbel, onzeker: dubbel && ankers.get(r.plaat.id)?.gewicht !== ANKER_VAST }];
+    const { dubbel, deling, ...box } = delen[k];
+    return [r.plaat.id, { ...r, box, dubbel, deling, onzeker: dubbel && ankers.get(r.plaat.id)?.gewicht !== ANKER_VAST }];
   }));
   const uit = regels.map((r) => nieuw.get(r.plaat.id) ?? { ...r });
   // Uit de kast: een smal strookje tussen de buren, op de plek waar hij hoort.
@@ -211,15 +214,22 @@ export function opMaat(regels, ruggen, grenzen, ankers) {
   return uit;
 }
 
-// De plaat op de plek van zijn linker- (-1) of rechterbuur (1) zetten. Geeft de
-// nieuwe ankers, of null als dat niet kan: aan de rand, of als de buur is nagekeken.
-// Ankers die daardoor aan de verkeerde kant liggen, vervallen.
+// De plaat precies één rug naar links (-1) of rechts (1) zetten. Ligt hij nu over
+// twee ruggen, dan kiest de pijl een van die twee; ligt de buur over twee ruggen,
+// dan krijgt hij de dichtstbijzijnde. Geeft de nieuwe ankers, of null als dat niet
+// kan: aan de rand, of als de buur is nagekeken. Ankers die daardoor aan de
+// verkeerde kant liggen, vervallen.
 export function verzet(regels, ankers, id, stap) {
   const rij = regels.filter((r) => r.box && !r.plaat.eruit);
   const k = rij.findIndex((r) => r.plaat.id === id);
-  const buur = rij[k + stap];
-  if (k < 0 || !buur) return null;
-  const x = middenVan(buur.box);
+  if (k < 0) return null;
+  const links = (r) => ({ x_links: r.box.x_links, x_rechts: r.deling ?? r.box.x_rechts });
+  const rechts = (r) => ({ x_links: r.deling ?? r.box.x_links, x_rechts: r.box.x_rechts });
+  let box;
+  if (rij[k].deling != null) box = stap < 0 ? links(rij[k]) : rechts(rij[k]);
+  else if (rij[k + stap]) box = stap < 0 ? rechts(rij[k + stap]) : links(rij[k + stap]);
+  else return null;
+  const { x } = vastOp(box);
   const uit = new Map(ankers);
   for (let i = 0; i < rij.length; i++) {
     const anker = ankers.get(rij[i].plaat.id);
@@ -227,7 +237,7 @@ export function verzet(regels, ankers, id, stap) {
     if (anker.gewicht === ANKER_VAST) return null;
     uit.delete(rij[i].plaat.id);
   }
-  uit.set(id, { x, gewicht: ANKER_VAST });
+  uit.set(id, vastOp(box));
   return uit;
 }
 

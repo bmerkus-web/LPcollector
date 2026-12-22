@@ -1614,3 +1614,24 @@ test('Foto bewaren: als bytes, en een onleesbaar bestand wordt herkend', async (
   assert.equal((await vanRecord({ id: 'h', blob: kapot, ruggen: [1] })).stuk, true);
   assert.equal(await vanRecord(undefined), null);
 });
+
+test('Nakijken: een pijl verplaatst de plaat precies één rug en rekt hem niet op', () => {
+  const ruggen = Array.from({ length: 6 }, (_, i) => ({ artiest: '', titel: '', tekst: '', leesbaarheid: 'onleesbaar', x_links: 20 * i, x_rechts: 20 * i + 20 }));
+  const platen = ruggen.map((_, i) => ({ id: `p${i}` }));
+  const grenzen = nepGrenzen(Array.from({ length: 7 }, (_, i) => [20 * i, 0.9]), 120);
+  const v = stelVoor(platen, ruggen);
+  const w = opMaat(v.regels, ruggen, grenzen, new Map());
+  for (const [stap, doel] of [[1, [60, 80]], [-1, [20, 40]]]) {
+    const ankers = verzet(w, new Map(), 'p2', stap);
+    const x = opMaat(v.regels, ruggen, grenzen, ankers);
+    assert.deepEqual([x[2].box.x_links, x[2].box.x_rechts], doel);
+    assert.ok(x.every((r, i) => !i || r.box.x_links === x[i - 1].box.x_rechts));
+  }
+  // Ligt de plaat over twee ruggen, dan kiest de pijl eerst een van die twee.
+  const vijf = stelVoor(platen.slice(0, 5), ruggen);
+  const y = opMaat(vijf.regels, ruggen, grenzen, new Map());
+  const k = y.findIndex((r) => r.box.x_rechts - r.box.x_links === 40);
+  assert.ok(k >= 0);
+  const na = opMaat(vijf.regels, ruggen, grenzen, verzet(y, new Map(), `p${k}`, 1));
+  assert.deepEqual([na[k].box.x_links, na[k].box.x_rechts], [y[k].box.x_links + 20, y[k].box.x_rechts]);
+});
