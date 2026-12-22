@@ -180,6 +180,7 @@ export function vindRuggen(beeld, breedte, hoogte, opties = {}) {
     midden: (boven + onder) / 2,
     randen: pieken.map((x) => ({ x, helling: helling[x] })),
     profiel: glad,
+    hellingen: helling,
   };
 }
 

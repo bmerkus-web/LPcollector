@@ -133,6 +133,7 @@ export function plaatsIn(platen, plaat, vakId, doelId, kant = 'na') {
   delete plaat.rugBox;
   delete plaat.fotoId;
   delete plaat.plekOnzeker;
+  delete plaat.plekVast;
   plaat.eruit = null;
   plaat.nietGezien = false;
   rij.forEach((p, n) => { p.positie = n; });
