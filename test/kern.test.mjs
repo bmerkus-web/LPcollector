@@ -1635,3 +1635,10 @@ test('Nakijken: een pijl verplaatst de plaat precies één rug en rekt hem niet 
   const na = opMaat(vijf.regels, ruggen, grenzen, verzet(y, new Map(), `p${k}`, 1));
   assert.deepEqual([na[k].box.x_links, na[k].box.x_rechts], [y[k].box.x_links + 20, y[k].box.x_rechts]);
 });
+
+test('Opnieuw verdelen vergeet eerder bevestigde plekken, nakijken niet', () => {
+  const box = { x_links: 20, x_rechts: 40 };
+  const regels = [{ plaat: { id: 'a', plekVast: true, rugBox: box }, box: { x_links: 0, x_rechts: 20 }, anker: 3 }];
+  assert.equal(ankersVan(regels).get('a').x, 30);
+  assert.deepEqual(ankersVan(regels, true).get('a'), { x: 10, gewicht: 3 });
+});
