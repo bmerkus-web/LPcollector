@@ -10,6 +10,8 @@ import { zoekParams, naarPlaat, Discogs, exemplaarVan, vindInCollectie, gewoneTe
 import { leesAntwoord, schoonRuggen, leesRuggen, leesHoes, zetSdkLader, zetFetch, zetKostenTeller, RUGGEN_SCHEMA, HOES_SCHEMA, verzoekVoor, NIVEAUS, OPENAI_MODELLEN, VAK_TOKENS, kostenPerVak, openaiVerzoek, leesOpenAI, kostenVan, aanbiederVan } from '../js/herkenning.js';
 import { verwerkRuggen, identificeer, kies, teSynchroniseren, neemOver, koppelExemplaar, opruimLijst } from '../js/scan.js';
 import { draaiDigitaal, aantalGedraaid, meestGedraaid as meestGedraaidSoort, DIGITAAL_PAUZE } from '../js/kaft.js';
+import { stelVoor, neemPlekken, legLangs, eigenRug } from '../js/vernieuw.js';
+import { vingerafdruk, lijktBeeld } from '../js/rugbeeld.js';
 import * as sp from '../js/spotify.js';
 
 // ---------- Beeld ----------
@@ -1421,4 +1423,130 @@ test('Verwerken opnieuw: bij "niet verhuizen" blijft een plaat uit een ander vak
   assert.equal(r.nieuwe.length, 1);
   assert.equal(platen[1].vakId, '3-3');
   assert.equal(r.nietGezien.length, 0);
+});
+
+// ---------- Alleen de foto vernieuwen ----------
+// Een vak van 80 platen; 20 daarvan zijn met de hand ingevuld en worden steeds
+// verkeerd of niet gelezen, 3 zijn verplaatst en hebben geen plek op de oude foto.
+function woord(n) {
+  let x = (n * 7919 + 13) % 456976;
+  let uit = '';
+  for (let k = 0; k < 4; k++) { uit += 'bcdfghjklmnprstvwz'[x % 18] + 'aeiou'[(x >> 3) % 5]; x = (x * 31 + 17) % 456976; }
+  return uit;
+}
+const HANDMATIG = (k) => k % 4 === 1;
+function grootVak() {
+  return Array.from({ length: 80 }, (_, k) => {
+    const p = {
+      id: `g${k}`, vakId: 'v', positie: k, artiest: woord(k), titel: `${woord(k + 200)} ${woord(k + 400)}`, status: 'herkend',
+      discogsId: 5000 + k, discogsInstanceId: 9000 + k, rating: k % 6, notitie: `n${k}`,
+      rugTekst: HANDMATIG(k) ? 'onleesbaar stuk' : woord(k), fotoId: 'oud', rugBox: { x_links: 20 * k, x_rechts: 20 * k + 20 },
+    };
+    if ([12, 40, 41].includes(k)) { delete p.fotoId; delete p.rugBox; }
+    return p;
+  });
+}
+function grootFoto(platen, { mist = [], extraNa = [] } = {}) {
+  const uit = [];
+  platen.forEach((p, k) => {
+    if (mist.includes(k)) return;
+    const leeg = HANDMATIG(k) && k % 8 === 1;
+    const fout = HANDMATIG(k) && !leeg;
+    uit.push({
+      van: k, tekst: leeg ? '' : fout ? woord(k + 900) : `${p.artiest} ${p.titel}`, artiest: leeg ? '' : fout ? woord(k + 900) : p.artiest,
+      titel: leeg ? '' : fout ? woord(k + 1200) : p.titel, catalogusnummer: '', leesbaarheid: leeg ? 'onleesbaar' : 'goed',
+    });
+    if (extraNa.includes(k)) uit.push({ van: null, tekst: '', artiest: '', titel: '', catalogusnummer: '', leesbaarheid: 'onleesbaar' });
+  });
+  return uit.map((r, i) => ({ ...r, x_links: 30 + 18 * i, x_rechts: 48 + 18 * i, helling_links: 0, helling_rechts: 0 }));
+}
+const zonderPlek = ({ fotoId, rugBox, rugBeeld, plekOnzeker, ...rest }) => rest;
+
+test('Foto vernieuwen: 20 handmatige platen blijven, alles krijgt zijn eigen rug en geen gaten', () => {
+  const platen = grootVak();
+  const voor = structuredClone(platen);
+  const ruggen = grootFoto(platen);
+  const v = stelVoor(platen, ruggen);
+  assert.deepEqual(platen, voor, 'een voorstel verandert niets');
+  assert.ok(v.regels.every((r, k) => ruggen[r.rug]?.van === k && !r.onzeker));
+  const foto = { id: 'nieuw' };
+  assert.equal(neemPlekken(v, foto, ruggen).length, 80);
+  assert.deepEqual(platen.map(zonderPlek), voor.map(zonderPlek));
+  assert.ok(platen.every((p) => p.fotoId === 'nieuw' && p.rugBox));
+  assert.deepEqual(foto.ruggen.map((r) => r.plaatId), platen.map((p) => p.id));
+});
+
+test('Foto vernieuwen: een gemiste en een extra rug schuiven de rest niet op', () => {
+  const platen = grootVak();
+  const ruggen = grootFoto(platen, { mist: [25], extraNa: [57] });
+  const v = stelVoor(platen, ruggen);
+  assert.equal(v.regels.length, 80);
+  const fout = v.regels.filter((r, k) => r.rug >= 0 && ruggen[r.rug].van !== k);
+  assert.ok(fout.every((r) => r.onzeker), 'wat niet klopt is gemarkeerd');
+  assert.ok(v.regels.filter((r) => r.onzeker).length <= 4);
+  assert.ok(v.regels.every((r) => r.box && r.box.x_rechts > r.box.x_links));
+  for (let k = 1; k < 80; k++) assert.ok(v.regels[k].box.x_links >= v.regels[k - 1].box.x_rechts - 1e-6);
+});
+
+test('Foto vernieuwen: het rugbeeld wijst aan welke onleesbare rug de extra is', () => {
+  const leeg = { tekst: '', artiest: '', titel: '', leesbaarheid: 'onleesbaar' };
+  const platen = [{ artiest: 'A', titel: 'Een' }, { artiest: 'B', titel: 'Twee' }];
+  const beeld = (i, j) => (i === j - 1 ? 0.9 : 0.1);
+  assert.deepEqual(legLangs(platen, [leeg, leeg, leeg], beeld).plek, [1, 2]);
+  const uit = legLangs([{ artiest: 'Kraftwerk', titel: 'Autobahn' }, ...platen, { artiest: 'Can', titel: 'Tago Mago' }],
+    [{ artiest: 'Kraftwerk', titel: 'Autobahn', leesbaarheid: 'goed' }, leeg, leeg, leeg, { artiest: 'Can', titel: 'Tago Mago', leesbaarheid: 'goed' }],
+    (i, j) => (i === 1 && j === 1) || (i === 2 && j === 3) ? 0.9 : 0.1);
+  assert.deepEqual(uit.plek, [0, 1, 3, 4]);
+  assert.equal(uit.onzeker.size, 0);
+});
+
+test('Foto vernieuwen: een duidelijke naam wint van een tegensprekend rugbeeld', () => {
+  const a = { artiest: 'Kraftwerk', titel: 'Autobahn', leesbaarheid: 'goed' };
+  const b = { artiest: 'Can', titel: 'Tago Mago', leesbaarheid: 'goed' };
+  assert.deepEqual(legLangs([a, b], [a, b], (i, j) => (i === j ? -0.5 : 1)).plek, [0, 1]);
+});
+
+test('Foto vernieuwen: platen buiten beeld houden hun oude plek, uit de kast telt niet als rug', () => {
+  const platen = grootVak();
+  const v = stelVoor(platen, grootFoto(platen).slice(0, 40));
+  assert.ok(v.regels.slice(0, 40).every((r) => r.box));
+  assert.ok(v.regels.slice(40).every((r) => !r.box && !r.onzeker));
+  platen[20].eruit = 1;
+  const ruggen = grootFoto(platen, { mist: [20] });
+  const w = stelVoor(platen, ruggen);
+  assert.equal(w.regels[20].rug, -1);
+  assert.ok(w.regels.every((r, k) => k === 20 || ruggen[r.rug].van === k));
+  assert.ok(w.regels.every((r) => !r.onzeker));
+});
+
+test('Rugbeeld: dezelfde rug bij ander licht lijkt, een andere rug niet, een egale geeft niets', () => {
+  const [w, h] = [90, 300];
+  const maak = (licht, schuif) => {
+    const uit = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const n = Math.floor(x / 30);
+        const k = Math.floor((y + schuif) / 9);
+        uit[y * w + x] = n === 2 ? 50 : (((k * (n ? 37 : 53) + n * 11) * 7919) % 97) * licht + 20;
+      }
+    }
+    return uit;
+  };
+  const bereik = { boven: 10, onder: 290, midden: 150 };
+  const rug = (n) => ({ x_links: 30 * n, x_rechts: 30 * n + 30, helling_links: 0, helling_rechts: 0 });
+  const af = (b, n) => vingerafdruk(b, w, h, rug(n), bereik);
+  const a = maak(1, 0);
+  const b = maak(0.6, 5);
+  assert.equal(af(a, 0).length, 64);
+  assert.ok(lijktBeeld(af(a, 0), af(b, 0)) > 0.65);
+  assert.ok(lijktBeeld(af(a, 0), af(b, 1)) < 0.5);
+  assert.equal(af(a, 2), null);
+  assert.equal(lijktBeeld(null, af(a, 0)), null);
+});
+
+test('Rugbeeld: alleen een plaat op een rug uit de foto zelf heeft een eigen beeld', () => {
+  const foto = { bereik: {}, ruggen: [{ plaatId: 'a', x_links: 0, x_rechts: 20 }] };
+  assert.ok(eigenRug({ id: 'a', rugBox: { x_links: 0, x_rechts: 20 } }, foto));
+  assert.ok(!eigenRug({ id: 'a', rugBox: { x_links: 0, x_rechts: 16 } }, foto));
+  assert.ok(!eigenRug({ id: 'b', rugBox: { x_links: 0, x_rechts: 20 } }, foto));
 });

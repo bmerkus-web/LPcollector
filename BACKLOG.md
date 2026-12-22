@@ -1,7 +1,7 @@
 # Backlog
 
 ## Open
-- **LP-47** (zelf) Rugbeeld als vingerafdruk bij de koppeling van ruggen aan bekende platen (naast tekst, volgorde en plek). Proef gedaan op drie foto's van één vak: bruikbaar als aanvullend bewijs, niet als enige. Eerste stap gebouwd als LP-48; het rugbeeld zelf is nog niet gebouwd.
+- **LP-47** (zelf) Rugbeeld als vingerafdruk: gebouwd als extra bewijs bij Alleen foto vernieuwen (LP-49). Open: ook gebruiken bij Hele vak opnieuw en Foto erbij, zodra de meting "rugbeeld raak" op echte foto's goed genoeg is.
 - **LP-40** OpenAI alleen getest met een nagebootste API: controleren met een echte sleutel en de herkenning per model vergelijken (samen met LP-16).
 - **LP-32** Sterren of notitie later in Discogs gewijzigd: de app neemt die niet over zolang hij er zelf al een heeft.
 - **LP-24** Twee exemplaren van dezelfde plaat: bij opnieuw scannen kan de tweede nu als "verhuisd" worden gezien.
@@ -18,6 +18,7 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-49** (zelf) Alleen foto vernieuwen: een nieuwe foto van een vak waarbij de lijst de waarheid is. Er komt niets bij, er gaat niets weg en de volgorde blijft; alleen de plek op de foto verandert, ook voor platen zonder plek (grijze gaten). Eerst een voorstel op de nieuwe foto, pas na Overnemen wordt er iets bewaard. Stukjes waar het aantal ruggen niet klopt zijn gestreept gemarkeerd. Naam op de rug, volgorde en rugbeeld wegen samen mee; op een nagemaakte tweede opname halveert het rugbeeld ongeveer het aantal foute plekken. Per plaat wordt het rugbeeld bewaard voor de volgende keer.
 - **LP-48** (zelf) Bij Foto erbij worden ruggen ook aan hun plek op de foto herkend: leesbare ruggen die overeenkomen leggen vast hoe de oude foto op de nieuwe past, en een onleesbare rug op de verwachte plek ertussen (bijvoorbeeld een met de hand ingevulde plaat) is dan dezelfde plaat en komt niet dubbel in het vak. Zonder minstens drie consistente ankers, bij tegenspraak in de tekst of bij een ander deelnummer gebeurt er niets. Een naamloze plaat die nu leesbaar is, wordt alsnog opgezocht. De melding noemt hoeveel er al aanwezig waren. Een ander getal in de titel (deel 4 tegenover deel 5) telt nu ook in de overlap aan het eind van het vak als verschil.
 - **LP-46** (zelf) Staan er bij een nieuwe foto platen die al in een ander vak staan, dan kies je: verhuizen of laten staan (ze komen dan als nieuwe platen erbij). Het blad sluiten stopt de scan zonder iets te veranderen. Geldt voor Foto erbij en Hele vak opnieuw.
 - **LP-45** (zelf) In het vak past de plekkaart altijd boven de tabbalk, zonder scrollen: de hoogte van de platenbak wordt gemeten (kop, foto-strook, plekkaart, tabbalk) in plaats van geschat, ook bij een tweeregelige kop of een ander toestel.
