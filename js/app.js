@@ -3,7 +3,7 @@ import * as db from './db.js';
 import { kiesOpslag, bewaarFoto, haalFoto, vraagBlijvendeOpslag } from './opslag.js';
 import { alsArtifact } from './omgeving.js';
 import { naarJpeg, voorbereidStroken, rugBeelden, grenzenInFoto } from './beeld.js';
-import { stelVoor, neemPlekken, eigenRug, verzet, opMaat, ankersVan, ANKER_VAST } from './vernieuw.js';
+import { stelVoor, neemPlekken, eigenRug, verzet, opMaat, ankersVan, vastOp } from './vernieuw.js';
 import { leesRuggen, leesHoes, zetKostenTeller, OPENAI_MODELLEN } from './herkenning.js';
 import { Discogs, naarPlaat, vindInCollectie, gewoneTekst } from './discogs.js';
 import { verwerkRuggen, verwerkOpnieuw, identificeer, kies, teSynchroniseren, plakPlaten, buurNa, neemOver, koppelExemplaar, opruimLijst } from './scan.js';
@@ -709,7 +709,7 @@ function kijkNa({ platen, ruggen, foto, vak, oudeBeelden, nieuweBeelden, grenzen
     const klopt = maak('button', 'knop hoofd');
     klopt.textContent = 'Klopt';
     klopt.onclick = () => {
-      ankers.set(huidig, { x: midden(regel()), gewicht: ANKER_VAST });
+      ankers.set(huidig, vastOp(regel().box));
       nagekeken.add(huidig);
       geluid.klik();
       opnieuw();

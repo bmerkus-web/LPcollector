@@ -35,8 +35,10 @@ export function mogelijkeGrenzen({ profiel, hellingen }) {
 }
 
 // aantal: hoeveel ruggen; grenzen: uit mogelijkeGrenzen; van en tot: waar de rij
-// begint en eindigt; ankers: Map van volgnummer naar { x, gewicht }: die rug ligt op x.
-// Geeft per rug { x_links, x_rechts, helling_links, helling_rechts, dubbel }, of null.
+// begint en eindigt; ankers: Map van volgnummer naar { x, gewicht, box }: die rug
+// ligt op x, en met box precies daar.
+// Geeft per rug { x_links, x_rechts, helling_links, helling_rechts, dubbel, deling }, of null.
+// deling: de x waar een brede rug in tweeën te knippen is.
 // dubbel: er lijken twee ruggen in te zitten, dus misschien mist er een plaat in de lijst.
 export function verdeelOpMaat({ aantal, grenzen, van, tot, ankers = new Map(), breedte = BREEDTE }) {
   const gem = (tot - van) / aantal;
@@ -62,6 +64,8 @@ export function verdeelOpMaat({ aantal, grenzen, van, tot, ankers = new Map(), b
         if (anker) {
           const mis = Math.max(lijst[a].x - anker.x, anker.x - lijst[b].x, 0) / gem;
           if (mis > 0) c += anker.gewicht * (1 + mis);
+          // Ligt de hele rug vast, dan ook allebei zijn randen.
+          if (anker.box) c += (anker.gewicht * (Math.abs(lijst[a].x - anker.box.x_links) + Math.abs(lijst[b].x - anker.box.x_rechts))) / gem;
         }
         if (c < nieuw[b]) {
           nieuw[b] = c;
@@ -84,9 +88,11 @@ export function verdeelOpMaat({ aantal, grenzen, van, tot, ankers = new Map(), b
   return Array.from({ length: aantal }, (_, k) => {
     const a = lijst[rij[k]];
     const b = lijst[rij[k + 1]];
-    // Een sterke rand midden in een brede rug: mogelijk staat daar nog een plaat.
-    const dubbel = b.x - a.x > 1.2 * gem && lijst.slice(rij[k] + 1, rij[k + 1])
-      .some((g) => g.sterkte > 0.22 && g.x - a.x > 0.35 * gem && b.x - g.x > 0.35 * gem);
-    return { x_links: a.x, x_rechts: b.x, helling_links: a.helling, helling_rechts: b.helling, dubbel };
+    // De sterkste rand midden in een brede rug: mogelijk staat daar nog een plaat.
+    const midden = b.x - a.x > 1.2 * gem
+      ? lijst.slice(rij[k] + 1, rij[k + 1]).filter((g) => g.sterkte > 0.1 && g.x - a.x > 0.35 * gem && b.x - g.x > 0.35 * gem)
+        .sort((p, q) => q.sterkte - p.sterkte)[0]
+      : null;
+    return { x_links: a.x, x_rechts: b.x, helling_links: a.helling, helling_rechts: b.helling, dubbel: midden?.sterkte > 0.22, deling: midden?.x ?? null };
   });
 }
