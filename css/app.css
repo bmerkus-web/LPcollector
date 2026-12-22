@@ -294,6 +294,10 @@ main:has(#vak.actief) { padding-bottom: calc(var(--tabs) + 10px); }
 .panorama .strook i.twijfel { background: var(--twijfel); }
 .panorama .strook i.onbekend { background: var(--onbekend); }
 .panorama .strook i.bezig { background: var(--bezig); }
+.panorama .strook i.onzeker { background: repeating-linear-gradient(135deg, var(--twijfel) 0 3px, var(--vlak2) 3px 6px); }
+.panorama.voorstel { --pano: 190px; margin: 10px 0 0; border-radius: 10px; }
+.voorsteltel { margin: 6px 0 0; color: var(--zacht, inherit); font-size: 14px; }
+.voorstelnaam { display: grid; gap: 2px; margin: 10px 0 0; min-height: 44px; }
 .panorama .strook i.doel { top: 0; bottom: 0; background: var(--accent); }
 .panorama .pijl { position: absolute; left: var(--pijl, 50%); width: 0; height: 0; margin-left: -8px; border: 8px solid transparent; z-index: 2; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5)); }
 .panorama .pijl.boven { top: 0; border-top: 10px solid #fff; }

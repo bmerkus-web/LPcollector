@@ -165,6 +165,8 @@ function nieuwePlaat(r, { vakId, positie, foto, nieuwId }) {
 // Een bekende plaat staat (weer) op deze plek van deze foto.
 function zetOpFoto(p, r, { vakId, positie, foto }) {
   Object.assign(p, { vakId, positie, fotoId: foto.id, rugBox: rugBox(r), nietGezien: false, eruit: null });
+  delete p.plekOnzeker;
+  delete p.rugBeeld;
   if (r.tekst) p.rugTekst = r.tekst;
 }
 

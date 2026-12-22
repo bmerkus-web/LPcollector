@@ -1,5 +1,6 @@
 // Beeldbewerking: foto's op de juiste maat brengen voor de herkenning.
 import { grijs, vindRuggen, ruggenTussen } from './ruggen.js';
+import { vingerafdruk } from './rugbeeld.js';
 
 // Grenzen van het model voor beelden in hoge resolutie.
 export const MAX_RAND = 2576;
@@ -89,6 +90,22 @@ export async function vindRuggenInFoto(bron) {
     bereik: { boven: Math.round(r.boven * f), onder: Math.round(r.onder * f), midden: Math.round(r.midden * f) },
     ruggen: ruggenTussen(r.randen).map((s) => ({ ...s, x_links: Math.round(s.x_links * f), x_rechts: Math.round(s.x_rechts * f) })),
   };
+}
+
+// Van elke rug een vingerafdruk (zie rugbeeld.js), of null als dat niet lukt.
+export async function rugBeelden(blob, ruggen, bereik) {
+  if (!bereik) return ruggen.map(() => null);
+  const bitmap = await createImageBitmap(blob);
+  const w = Math.min(2016, bitmap.width);
+  const f = w / bitmap.width;
+  const h = Math.round(bitmap.height * f);
+  const c = canvas(w, h);
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(bitmap, 0, 0, w, h);
+  bitmap.close?.();
+  const beeld = grijs(g.getImageData(0, 0, w, h).data, w, h);
+  const b = { boven: bereik.boven * f, onder: bereik.onder * f, midden: bereik.midden * f };
+  return ruggen.map((r) => vingerafdruk(beeld, w, h, { ...r, x_links: r.x_links * f, x_rechts: r.x_rechts * f }, b));
 }
 
 // Eén blad met alle stroken onder elkaar: elke rug rechtgezet en een kwartslag
