@@ -3,7 +3,7 @@ import * as db from './db.js';
 import { kiesOpslag, bewaarFoto, haalFoto, vraagBlijvendeOpslag } from './opslag.js';
 import { alsArtifact } from './omgeving.js';
 import { naarJpeg, voorbereidStroken, rugBeelden } from './beeld.js';
-import { stelVoor, neemPlekken, eigenRug } from './vernieuw.js';
+import { stelVoor, neemPlekken, eigenRug, verzet } from './vernieuw.js';
 import { leesRuggen, leesHoes, zetKostenTeller, OPENAI_MODELLEN } from './herkenning.js';
 import { Discogs, naarPlaat, vindInCollectie, gewoneTekst } from './discogs.js';
 import { verwerkRuggen, verwerkOpnieuw, identificeer, kies, teSynchroniseren, plakPlaten, buurNa, neemOver, koppelExemplaar, opruimLijst } from './scan.js';
@@ -640,11 +640,11 @@ function vernieuwFoto(jpeg, vak) {
       if (!ruggen.length) throw new Error('Geen ruggen gevonden op deze foto');
       const nieuweBeelden = await rugBeelden(jpeg.blob, ruggen, foto.bereik).catch(() => []);
       const oudeBeelden = await oudeRugBeelden(platenInVak(staat.platen, vak));
-      const voorstel = stelVoor(platenInVak(staat.platen, vak), ruggen, { oudeBeelden, nieuweBeelden });
       staat.bezig.delete(vak);
       verversOverzicht();
       geluid.goed();
-      if (!(await keurVoorstel(voorstel, foto, vak))) return;
+      const voorstel = await kijkNa({ platen: platenInVak(staat.platen, vak), ruggen, foto, vak, oudeBeelden, nieuweBeelden, nieuweFoto: true });
+      if (!voorstel) return;
       await bewaarFoto(foto);
       const veranderd = neemPlekken(voorstel, foto, ruggen, nieuweBeelden);
       await bewaarFoto(foto);
@@ -660,56 +660,131 @@ function vernieuwFoto(jpeg, vak) {
   return keten;
 }
 
-// Het voorstel op de nieuwe foto: slepen of tikken laat zien welke plaat waar staat.
-function keurVoorstel(voorstel, foto, vak) {
+// Nakijken op de foto. "Klopt" legt de plek van deze plaat vast en gaat naar de
+// volgende; de pijlen zetten hem een rug opzij. Na elke stap worden de andere
+// twijfelgevallen opnieuw gelegd, zodat er vaak meer dan één verdwijnt.
+// Geeft het nagekeken voorstel terug, of null als de oude situatie moet blijven.
+function kijkNa({ platen, ruggen, foto, vak, oudeBeelden, nieuweBeelden, vast = new Map(), nieuweFoto }) {
   return new Promise((klaar) => {
+    let voorstel = stelVoor(platen, ruggen, { oudeBeelden, nieuweBeelden, vast });
+    const { meting, tabel } = voorstel;
+    const nagekeken = new Set();
+    let huidig = null;
+    let gekozen = false;
     const url = URL.createObjectURL(foto.blob);
-    const opFoto = voorstel.regels.filter((r) => r.box);
-    const onzeker = opFoto.filter((r) => r.onzeker);
+    const dlg = $('#bewerkDialoog');
     const doos = maak('div', 'panorama voorstel');
     const naam = maak('p', 'voorstelnaam');
-    const strook = new Panorama(doos, { bijSlepen: (x) => wijs(dichtst(x)) });
-    const midden = (r) => (r.box.x_links + r.box.x_rechts) / 2;
-    const dichtst = (x) => opFoto.reduce((a, r) => (Math.abs(midden(r) - x) < Math.abs(midden(a) - x) ? r : a));
-    const wijs = (r, schuif = false) => {
-      strook.markeer(r.plaat.id);
-      if (schuif) strook.centreer(midden(r), true);
-      naam.replaceChildren(maak('b', null, r.plaat.titel || r.plaat.gelezen?.titel || 'Onbekend'), maak('span', null, r.plaat.artiest || r.plaat.gelezen?.artiest || ''));
-    };
     const tel = maak('p', 'voorsteltel');
-    const delen = [`${opFoto.length} van ${voorstel.regels.length} platen op de foto`];
-    if (voorstel.meting.gemeten) delen.push(`rugbeeld raak: ${voorstel.meting.raak} van ${voorstel.meting.gemeten}`);
-    tel.textContent = delen.join(' · ');
-    let gekozen = false;
-    const lijst = maak('div', 'bewerklijst');
-    if (onzeker.length) {
-      let n = 0;
-      const b = maak('button', 'bewerkknop');
-      b.innerHTML = icoon('zoek');
-      const t = maak('span');
-      t.append(maak('b', null, `${onzeker.length} nakijken`), maak('small', null, 'Tik voor de volgende'));
-      b.append(t);
-      b.onclick = () => wijs(onzeker[n++ % onzeker.length], true);
-      lijst.append(b);
-    }
-    lijst.append(
-      keuzeKnop('hoes', 'Overnemen', '', () => { gekozen = true; }),
-      keuzeKnop('sluit', 'Oude foto houden', 'Er verandert niets', () => {}),
-    );
-    const inhoud = maak('div');
-    inhoud.append(tel, doos, naam, lijst);
-    toonBlad(vakNaam(vak), inhoud);
-    if (opFoto.length) {
+    const strook = new Panorama(doos, { bijSlepen: (x) => { huidig = dichtst(x); toon(); } });
+    const opFoto = () => voorstel.regels.filter((r) => r.box);
+    const onzeker = () => opFoto().filter((r) => r.onzeker);
+    const midden = (r) => (r.box.x_links + r.box.x_rechts) / 2;
+    const dichtst = (x) => opFoto().reduce((p, r) => (Math.abs(midden(r) - x) < Math.abs(midden(p) - x) ? r : p)).plaat.id;
+    const regel = () => voorstel.regels.find((r) => r.plaat.id === huidig);
+    const opnieuw = () => { voorstel = stelVoor(platen, ruggen, { vast, tabel }); };
+    // De volgende twijfel rechts van deze plaat, en anders weer van voren.
+    const volgende = () => {
+      const k = voorstel.regels.findIndex((r) => r.plaat.id === huidig);
+      const open = onzeker();
+      return (open.find((r) => voorstel.regels.indexOf(r) > k) ?? open[0])?.plaat.id ?? huidig;
+    };
+    const klopt = maak('button', 'knop hoofd');
+    klopt.textContent = 'Klopt';
+    klopt.onclick = () => {
+      vast.set(huidig, regel().rug);
+      nagekeken.add(huidig);
+      geluid.klik();
+      opnieuw();
+      if (!onzeker().length) {
+        geluid.goed();
+        // Bij een foto die er al was, is nakijken alles: klaar en bewaren.
+        if (!nieuweFoto) { dlg.close(); return; }
+      }
+      huidig = volgende();
+      toon(true);
+    };
+    const pijl = (stap, icoontje, label) => {
+      const b = maak('button', 'rond');
+      b.innerHTML = icoon(icoontje);
+      b.setAttribute('aria-label', label);
+      b.onclick = () => {
+        const nieuw = verzet(voorstel, huidig, stap, ruggen.length, vast, nagekeken);
+        if (!nieuw) return;
+        vast = nieuw;
+        nagekeken.add(huidig);
+        geluid.tik();
+        opnieuw();
+        toon(true);
+      };
+      return b;
+    };
+    const links = pijl(-1, 'links', 'Een rug naar links');
+    const rechts = pijl(1, 'rechts', 'Een rug naar rechts');
+    const nakijk = maak('div', 'nakijkrij');
+    nakijk.append(links, klopt, rechts);
+    const over = maak('button', 'knop');
+    over.onclick = () => { gekozen = true; dlg.close(); };
+
+    function toon(schuif = false) {
+      const r = regel();
+      const open = onzeker().length;
       strook.toon({ id: foto.id, url, breedte: foto.breedte, hoogte: foto.hoogte, bereik: foto.bereik ?? null },
-        opFoto.map((r) => ({ id: r.plaat.id, status: r.onzeker ? 'onzeker' : r.plaat.status, box: r.box })));
-      wijs(onzeker[0] ?? opFoto[0], true);
+        opFoto().map((x) => ({ id: x.plaat.id, status: x.onzeker ? 'onzeker' : x.plaat.status, box: x.box })));
+      strook.markeer(huidig);
+      if (schuif) strook.centreer(midden(r), true);
+      const p = r.plaat;
+      naam.replaceChildren(maak('b', null, p.titel || p.gelezen?.titel || 'Onbekend'), maak('span', null, p.artiest || p.gelezen?.artiest || ''));
+      const delen = [open ? `${open} nakijken` : 'Alles nagekeken'];
+      if (nieuweFoto && meting.gemeten) delen.push(`rugbeeld raak: ${meting.raak} van ${meting.gemeten}`);
+      tel.textContent = delen.join(' · ');
+      klopt.hidden = !open;
+      const kan = (stap) => !!verzet(voorstel, huidig, stap, ruggen.length, vast, new Set([...nagekeken].filter((id) => id !== huidig)));
+      links.disabled = !kan(-1);
+      rechts.disabled = !kan(1);
+      over.className = open ? 'knop' : 'knop hoofd';
+      over.textContent = !nieuweFoto ? 'Klaar' : open ? `Overnemen, ${open} later nakijken` : 'Overnemen';
     }
-    $('#bewerkDialoog').addEventListener('close', () => {
+
+    if (!opFoto().length) {
       URL.revokeObjectURL(url);
-      // De knop sluit het blad eerst en meldt daarna zijn keuze; beide zijn dan klaar.
-      klaar(gekozen && opFoto.length > 0);
+      meld('Geen platen van dit vak op de foto gevonden');
+      klaar(null);
+      return;
+    }
+    const inhoud = maak('div', 'nakijken');
+    inhoud.append(tel, doos, naam, nakijk, over);
+    toonBlad(vakNaam(vak), inhoud);
+    huidig = (onzeker()[0] ?? opFoto()[0]).plaat.id;
+    toon(true);
+    dlg.addEventListener('close', () => {
+      URL.revokeObjectURL(url);
+      // Een nieuwe foto alleen na Overnemen; bij de bestaande foto blijft wat is nagekeken.
+      klaar(gekozen || (!nieuweFoto && nagekeken.size) ? voorstel : null);
     }, { once: true });
   });
+}
+
+// De gestreepte plekken van dit vak alsnog nakijken, op de foto die er al is.
+async function kijkVakNa(vak) {
+  const inVak = platenInVak(staat.platen, vak);
+  const fotoId = inVak.find((p) => p.plekOnzeker)?.fotoId;
+  const foto = fotoId ? await haalFoto(fotoId) : null;
+  if (!foto?.ruggen?.length) {
+    meld('De foto staat niet op dit apparaat');
+    return;
+  }
+  const platen = inVak.filter((p) => p.fotoId === fotoId);
+  const { ruggen } = foto;
+  const rugVan = new Map(ruggen.map((r, j) => [r.plaatId, j]));
+  const vast = new Map(platen.filter((p) => !p.plekOnzeker && !p.eruit).map((p) => [p.id, rugVan.get(p.id) ?? -1]));
+  const nieuweBeelden = await rugBeelden(foto.blob, ruggen, foto.bereik).catch(() => []);
+  const oudeBeelden = new Map(platen.filter((p) => p.rugBeeld).map((p) => [p.id, p.rugBeeld]));
+  const voorstel = await kijkNa({ platen, ruggen, foto, vak, oudeBeelden, nieuweBeelden, vast, nieuweFoto: false });
+  if (!voorstel) return;
+  const veranderd = neemPlekken(voorstel, foto, ruggen, nieuweBeelden);
+  await bewaarFoto(foto);
+  await bewaarPlaten(veranderd);
 }
 
 // Staan platen van deze foto al in een ander vak? Dan kiest de gebruiker of ze
@@ -834,6 +909,9 @@ function renderVak() {
   $('#telGoed').textContent = t.herkend;
   $('#telOpen').textContent = t.twijfel + t.onbekend;
   $('#filterOpen').classList.toggle('aan', staat.alleenOpen);
+  const naKijken = platenInVak(staat.platen, id).filter((p) => p.plekOnzeker).length;
+  $('#nakijkKnop').hidden = !naKijken;
+  $('#telNakijken').textContent = naKijken;
   $('#vakStand').classList.toggle('leeg', t.totaal === 0);
 
   const bezigFoto = staat.bezig.get(id);
@@ -1110,12 +1188,6 @@ function openBewerk(p) {
   const lijst = maak('div', 'bewerklijst');
   if (p.eruit) lijst.append(keuzeKnop('terug', 'Terugzetten', '', () => vraagTerugzetten(p)));
   else lijst.append(keuzeKnop('speel', 'Draaien', p.gedraaid ? `${p.gedraaid}× gedraaid` : '', () => draaiPlaat(p)));
-  if (p.plekOnzeker) {
-    lijst.append(keuzeKnop('hoes', 'Plek op de foto klopt', '', () => {
-      delete p.plekOnzeker;
-      bewaarPlaten([p]).then(renderPanorama);
-    }));
-  }
   lijst.append(keuzeKnop('verplaats', 'Verplaatsen', 'Naar een andere plek in de kast', () => kiesNieuwePlek(p)));
   const buur = (q, richting) => {
     const b = maak('button', 'bewerkknop');
@@ -2336,6 +2408,7 @@ function start() {
 
   // Vak
   $('#terug').onclick = () => toonScherm('kast');
+  $('#nakijkKnop').onclick = () => kijkVakNa(staat.vak).catch((e) => meld(e.message ?? String(e)));
   const kiesFoto = (e) => {
     const bestand = e.target.files[0];
     e.target.value = '';

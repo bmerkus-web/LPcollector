@@ -14,6 +14,8 @@ const GEWOON = 0.2;
 // Een andere titel gelezen: vaak een leesfout, dus liever koppelen dan overslaan.
 const ANDERE_NAAM = -0.2;
 const OVERSLAAN = 0.6;
+// Wat de gebruiker heeft aangewezen, wint altijd.
+const VAST = 1000;
 // Aan de rand van de foto staat vaak de zijkant van de kast of een halve rug.
 const OVERSLAAN_RAND = 0.3;
 // Zo hoog scoort toeval bij het rugbeeld; alles erboven is bewijs.
@@ -52,10 +54,15 @@ export function past(plaat, lezing, beeld = null) {
 
 // Legt de platen (op volgorde) langs de ruggen (van links naar rechts), zonder te
 // kruisen. Geeft per plaat het rugnummer of -1, en welke platen onzeker staan.
-export function legLangs(platen, lezingen, beeld = () => null) {
+// vast(i): het rugnummer dat voor plaat i al vaststaat (-1: niet te zien), of undefined.
+export function legLangs(platen, lezingen, beeld = () => null, vast = () => undefined) {
   const n = platen.length;
   const m = lezingen.length;
-  const score = platen.map((p, i) => lezingen.map((l, j) => past(p, l, beeld(i, j))));
+  const score = platen.map((p, i) => lezingen.map((l, j) => {
+    const s = past(p, l, beeld(i, j));
+    if (vast(i) !== undefined) s.punten = vast(i) === j ? VAST : -VAST;
+    return s;
+  }));
   const F = Array.from({ length: n + 1 }, () => new Float64Array(m + 1));
   const T = Array.from({ length: n + 1 }, () => new Int8Array(m + 1));
   const kost = (i) => (i === 0 || i === n ? OVERSLAAN_RAND : OVERSLAAN);
@@ -79,17 +86,20 @@ export function legLangs(platen, lezingen, beeld = () => null) {
   // weinig. In dat laatste geval is niet zeker welke; alleen dat stukje is onzeker.
   const zeker = plek.map((j, i) => j >= 0 && score[i][j].naam);
   const onzeker = new Set();
-  const grenzen = [-1, ...zeker.flatMap((z, i) => (z ? [i] : [])), n];
+  const grenzen = [-1, ...zeker.flatMap((z, i) => (z || vast(i) >= 0 ? [i] : [])), n];
   for (let g = 0; g + 1 < grenzen.length; g++) {
     const [a, b] = [grenzen[g], grenzen[g + 1]];
     if (b - a < 2) continue;
-    const stuk = plek.slice(a + 1, b);
+    // Een plaat waarvan vaststaat dat hij niet te zien is, telt niet mee.
+    const stuk = plek.slice(a + 1, b).filter((_, k) => vast(a + 1 + k) !== -1);
+    if (!stuk.length) continue;
     const gebruikt = stuk.filter((j) => j >= 0);
     // Aan de rand tellen ruggen buiten de platen niet mee: dat is de kast zelf.
     const van = a < 0 ? Math.min(...gebruikt) : plek[a] + 1;
     const tot = b === n ? Math.max(...gebruikt) + 1 : plek[b];
     if (stuk.length === gebruikt.length && tot - van === stuk.length) continue;
     for (let i = a + 1; i < b; i++) {
+      if (vast(i) === -1) continue;
       const s = plek[i] >= 0 ? beeld(i, plek[i]) : null;
       if (s == null || s < BEELD_ZEKER) onzeker.add(i);
     }
@@ -120,11 +130,13 @@ function verdeel(links, rechts, aantal) {
 // Het voorstel: per plaat { plaat, box, onzeker, rug }. Verandert nog niets.
 // platen: het vak op volgorde. oudeBeelden: Map van plaat-id naar vingerafdruk.
 // nieuweBeelden: per rug een vingerafdruk. Een plaat met box null staat niet op de foto.
-export function stelVoor(platen, ruggen, { oudeBeelden = new Map(), nieuweBeelden = [] } = {}) {
+// vast: Map van plaat-id naar rugnummer (of -1) voor wat al is nagekeken.
+// tabel: de vergeleken rugbeelden van een vorig voorstel, om opnieuw te gebruiken.
+export function stelVoor(platen, ruggen, { oudeBeelden = new Map(), nieuweBeelden = [], vast = new Map(), tabel: oudeTabel } = {}) {
   // Wat uit de kast is, kan niet op de foto staan.
   const staat = platen.filter((p) => !p.eruit);
-  const tabel = staat.map((p) => ruggen.map((_, j) => lijktBeeld(oudeBeelden.get(p.id), nieuweBeelden[j])));
-  const { plek, zeker, onzeker } = legLangs(staat, ruggen, (i, j) => tabel[i][j]);
+  const tabel = oudeTabel ?? staat.map((p) => ruggen.map((_, j) => lijktBeeld(oudeBeelden.get(p.id), nieuweBeelden[j])));
+  const { plek, zeker, onzeker } = legLangs(staat, ruggen, (i, j) => tabel[i][j], (i) => vast.get(staat[i].id));
   const regel = new Map();
   staat.forEach((p, i) => regel.set(p.id, {
     plaat: p,
@@ -155,7 +167,33 @@ export function stelVoor(platen, ruggen, { oudeBeelden = new Map(), nieuweBeelde
     if (tabel[i].every((s, j) => j === plek[i] || s == null || s < eigen)) raak++;
   });
   const gebruikt = new Set(plek);
-  return { regels, over: ruggen.map((_, j) => j).filter((j) => !gebruikt.has(j)), meting: { gemeten, raak } };
+  return { regels, over: ruggen.map((_, j) => j).filter((j) => !gebruikt.has(j)), meting: { gemeten, raak }, tabel };
+}
+
+// De plaat een rug naar links (-1) of rechts (1) zetten. Geeft de nieuwe vaste
+// plekken, of null als dat niet kan: buiten de foto, of voorbij een plaat die de
+// gebruiker zelf heeft nagekeken. Andere vaste plekken in de weg vervallen.
+export function verzet(voorstel, id, stap, aantalRuggen, vast, nagekeken) {
+  const { regels } = voorstel;
+  const k = regels.findIndex((r) => r.plaat.id === id);
+  if (k < 0) return null;
+  let naar = regels[k].rug + stap;
+  if (regels[k].rug < 0) {
+    const vorige = Math.max(-1, ...regels.slice(0, k).map((r) => r.rug));
+    naar = stap < 0 ? vorige : vorige + 1;
+  }
+  if (naar < 0 || naar >= aantalRuggen) return null;
+  const uit = new Map(vast);
+  for (let i = 0; i < regels.length; i++) {
+    const ander = regels[i].plaat.id;
+    const j = vast.get(ander);
+    if (i === k || j === undefined || j < 0) continue;
+    if (i < k ? j < naar : j > naar) continue;
+    if (nagekeken.has(ander)) return null;
+    uit.delete(ander);
+  }
+  uit.set(id, naar);
+  return uit;
 }
 
 // Het goedgekeurde voorstel overnemen: alleen de plek op de foto en het rugbeeld.

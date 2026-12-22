@@ -10,7 +10,7 @@ import { zoekParams, naarPlaat, Discogs, exemplaarVan, vindInCollectie, gewoneTe
 import { leesAntwoord, schoonRuggen, leesRuggen, leesHoes, zetSdkLader, zetFetch, zetKostenTeller, RUGGEN_SCHEMA, HOES_SCHEMA, verzoekVoor, NIVEAUS, OPENAI_MODELLEN, VAK_TOKENS, kostenPerVak, openaiVerzoek, leesOpenAI, kostenVan, aanbiederVan } from '../js/herkenning.js';
 import { verwerkRuggen, identificeer, kies, teSynchroniseren, neemOver, koppelExemplaar, opruimLijst } from '../js/scan.js';
 import { draaiDigitaal, aantalGedraaid, meestGedraaid as meestGedraaidSoort, DIGITAAL_PAUZE } from '../js/kaft.js';
-import { stelVoor, neemPlekken, legLangs, eigenRug } from '../js/vernieuw.js';
+import { stelVoor, neemPlekken, legLangs, eigenRug, verzet } from '../js/vernieuw.js';
 import { vingerafdruk, lijktBeeld } from '../js/rugbeeld.js';
 import * as sp from '../js/spotify.js';
 
@@ -1549,4 +1549,31 @@ test('Rugbeeld: alleen een plaat op een rug uit de foto zelf heeft een eigen bee
   assert.ok(eigenRug({ id: 'a', rugBox: { x_links: 0, x_rechts: 20 } }, foto));
   assert.ok(!eigenRug({ id: 'a', rugBox: { x_links: 0, x_rechts: 16 } }, foto));
   assert.ok(!eigenRug({ id: 'b', rugBox: { x_links: 0, x_rechts: 20 } }, foto));
+});
+
+test('Nakijken: vastleggen lost het stukje op, verzetten schuift de rest mee', () => {
+  const leeg = { tekst: '', artiest: '', titel: '', leesbaarheid: 'onleesbaar', x_rechts: 0, x_links: 0 };
+  const lees = (artiest, titel) => ({ ...leeg, artiest, titel, leesbaarheid: 'goed' });
+  const ruggen = [lees('Kraftwerk', 'Autobahn'), leeg, leeg, leeg, lees('Can', 'Tago Mago')].map((r, i) => ({ ...r, x_links: 20 * i, x_rechts: 20 * i + 20 }));
+  const platen = [{ id: 'a', artiest: 'Kraftwerk', titel: 'Autobahn' }, { id: 'b' }, { id: 'c' }, { id: 'd', artiest: 'Can', titel: 'Tago Mago' }];
+  const v = stelVoor(platen, ruggen);
+  assert.deepEqual(v.regels.map((r) => r.onzeker), [false, true, true, false]);
+  // b hoort op rug 1, c op rug 3: rug 2 is de extra.
+  let vast = new Map([['b', 1], ['c', 3]]);
+  let w = stelVoor(platen, ruggen, { vast, tabel: v.tabel });
+  assert.deepEqual(w.regels.map((r) => r.rug), [0, 1, 3, 4]);
+  assert.ok(w.regels.every((r) => !r.onzeker));
+  // b naar rechts tot rug 3 mag niet voorbij c als die is nagekeken; anders wijkt c.
+  vast = new Map([['b', 2], ['c', 3]]);
+  w = stelVoor(platen, ruggen, { vast });
+  assert.equal(verzet(w, 'b', 1, 5, vast, new Set(['c'])), null);
+  vast = verzet(w, 'b', 1, 5, vast, new Set());
+  assert.deepEqual([...vast], [['b', 3]]);
+  w = stelVoor(platen, ruggen, { vast });
+  assert.equal(w.regels[1].rug, 3);
+  assert.equal(w.regels[2].rug, -1);
+  assert.equal(verzet(w, 'a', -1, 5, vast, new Set()), null);
+  // Bevestigd dat c niet te zien is: geen twijfel meer.
+  vast.set('c', -1);
+  assert.ok(stelVoor(platen, ruggen, { vast }).regels.every((r) => !r.onzeker && r.box));
 });
