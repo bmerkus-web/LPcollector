@@ -166,6 +166,7 @@ function nieuwePlaat(r, { vakId, positie, foto, nieuwId }) {
 function zetOpFoto(p, r, { vakId, positie, foto }) {
   Object.assign(p, { vakId, positie, fotoId: foto.id, rugBox: rugBox(r), nietGezien: false, eruit: null });
   delete p.plekOnzeker;
+  delete p.plekVast;
   delete p.rugBeeld;
   if (r.tekst) p.rugTekst = r.tekst;
 }

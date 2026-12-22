@@ -1,6 +1,7 @@
 // Beeldbewerking: foto's op de juiste maat brengen voor de herkenning.
 import { grijs, vindRuggen, ruggenTussen } from './ruggen.js';
 import { vingerafdruk } from './rugbeeld.js';
+import { mogelijkeGrenzen } from './opmaat.js';
 
 // Grenzen van het model voor beelden in hoge resolutie.
 export const MAX_RAND = 2576;
@@ -90,6 +91,20 @@ export async function vindRuggenInFoto(bron) {
     bereik: { boven: Math.round(r.boven * f), onder: Math.round(r.onder * f), midden: Math.round(r.midden * f) },
     ruggen: ruggenTussen(r.randen).map((s) => ({ ...s, x_links: Math.round(s.x_links * f), x_rechts: Math.round(s.x_rechts * f) })),
   };
+}
+
+// Alle plekken waar tussen twee ruggen een grens kan vallen, in pixels van de foto.
+export async function grenzenInFoto(blob) {
+  const bitmap = await createImageBitmap(blob);
+  const w = Math.min(ZOEK_BREEDTE, bitmap.width);
+  const h = Math.round((bitmap.height * w) / bitmap.width);
+  const f = bitmap.width / w;
+  const c = canvas(w, h);
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(bitmap, 0, 0, w, h);
+  bitmap.close?.();
+  const r = vindRuggen(grijs(g.getImageData(0, 0, w, h).data, w, h), w, h);
+  return mogelijkeGrenzen(r).map((q) => ({ ...q, x: Math.round(q.x * f) }));
 }
 
 // Van elke rug een vingerafdruk (zie rugbeeld.js), of null als dat niet lukt.

@@ -10,7 +10,8 @@ import { zoekParams, naarPlaat, Discogs, exemplaarVan, vindInCollectie, gewoneTe
 import { leesAntwoord, schoonRuggen, leesRuggen, leesHoes, zetSdkLader, zetFetch, zetKostenTeller, RUGGEN_SCHEMA, HOES_SCHEMA, verzoekVoor, NIVEAUS, OPENAI_MODELLEN, VAK_TOKENS, kostenPerVak, openaiVerzoek, leesOpenAI, kostenVan, aanbiederVan } from '../js/herkenning.js';
 import { verwerkRuggen, identificeer, kies, teSynchroniseren, neemOver, koppelExemplaar, opruimLijst } from '../js/scan.js';
 import { draaiDigitaal, aantalGedraaid, meestGedraaid as meestGedraaidSoort, DIGITAAL_PAUZE } from '../js/kaft.js';
-import { stelVoor, neemPlekken, legLangs, eigenRug, verzet } from '../js/vernieuw.js';
+import { stelVoor, neemPlekken, legLangs, eigenRug, verzet, opMaat, ankersVan } from '../js/vernieuw.js';
+import { verdeelOpMaat } from '../js/opmaat.js';
 import { vingerafdruk, lijktBeeld } from '../js/rugbeeld.js';
 import * as sp from '../js/spotify.js';
 
@@ -1470,7 +1471,7 @@ test('Foto vernieuwen: 20 handmatige platen blijven, alles krijgt zijn eigen rug
   assert.deepEqual(platen, voor, 'een voorstel verandert niets');
   assert.ok(v.regels.every((r, k) => ruggen[r.rug]?.van === k && !r.onzeker));
   const foto = { id: 'nieuw' };
-  assert.equal(neemPlekken(v, foto, ruggen).length, 80);
+  assert.equal(neemPlekken(v.regels, foto, ruggen).length, 80);
   assert.deepEqual(platen.map(zonderPlek), voor.map(zonderPlek));
   assert.ok(platen.every((p) => p.fotoId === 'nieuw' && p.rugBox));
   assert.deepEqual(foto.ruggen.map((r) => r.plaatId), platen.map((p) => p.id));
@@ -1551,29 +1552,50 @@ test('Rugbeeld: alleen een plaat op een rug uit de foto zelf heeft een eigen bee
   assert.ok(!eigenRug({ id: 'b', rugBox: { x_links: 0, x_rechts: 20 } }, foto));
 });
 
-test('Nakijken: vastleggen lost het stukje op, verzetten schuift de rest mee', () => {
-  const leeg = { tekst: '', artiest: '', titel: '', leesbaarheid: 'onleesbaar', x_rechts: 0, x_links: 0 };
-  const lees = (artiest, titel) => ({ ...leeg, artiest, titel, leesbaarheid: 'goed' });
-  const ruggen = [lees('Kraftwerk', 'Autobahn'), leeg, leeg, leeg, lees('Can', 'Tago Mago')].map((r, i) => ({ ...r, x_links: 20 * i, x_rechts: 20 * i + 20 }));
-  const platen = [{ id: 'a', artiest: 'Kraftwerk', titel: 'Autobahn' }, { id: 'b' }, { id: 'c' }, { id: 'd', artiest: 'Can', titel: 'Tago Mago' }];
+// Een profiel met randen op de gegeven plekken; sterkte per rand.
+function nepGrenzen(randen, tot) {
+  const uit = [];
+  for (let x = 0; x <= tot; x += 3) uit.push({ x, helling: 0, sterkte: 0 });
+  for (const [x, sterkte] of randen) uit.push({ x, helling: 0.01, sterkte });
+  return uit;
+}
+
+test('Op maat: het bekende aantal vult de foto zonder gaten, op de zichtbare randen', () => {
+  // Zes ruggen; de rand op 160 is zwak en op 78 staat een valse rand vlak naast een echte.
+  const echt = [40, 70, 110, 140, 160, 200, 230];
+  const grenzen = nepGrenzen([...echt.map((x) => [x, x === 160 ? 0.3 : 0.9]), [78, 0.5]], 300);
+  const v = verdeelOpMaat({ aantal: 6, grenzen, van: 40, tot: 230 });
+  assert.deepEqual([v[0].x_links, ...v.map((r) => r.x_rechts)], echt);
+  assert.ok(v.every((r) => !r.dubbel));
+  // Eén plaat te weinig in de lijst: nog steeds geen gat, wel een aanwijzing.
+  const w = verdeelOpMaat({ aantal: 5, grenzen: nepGrenzen(echt.map((x) => [x, 0.9]), 300), van: 40, tot: 230 });
+  assert.ok(w.every((r, i) => !i || r.x_links === w[i - 1].x_rechts));
+  assert.equal(w.filter((r) => r.dubbel).length, 1);
+  assert.equal(verdeelOpMaat({ aantal: 500, grenzen, van: 40, tot: 230 }), null);
+});
+
+test('Op maat: gat en geperste rug in hetzelfde stuk lossen op, verzetten en vastleggen werken', () => {
+  const lees = (artiest, titel, a, b) => ({ artiest, titel, tekst: `${artiest} ${titel}`, leesbaarheid: titel ? 'goed' : 'onleesbaar', x_links: a, x_rechts: b });
+  // De foto zag de tweede en derde rug als één; er zijn echt vijf ruggen van 20.
+  const ruggen = [lees('Kraftwerk', 'Autobahn', 0, 20), lees('', '', 20, 60), lees('', '', 60, 80), lees('Can', 'Tago Mago', 80, 100)];
+  const platen = [{ id: 'a', artiest: 'Kraftwerk', titel: 'Autobahn' }, { id: 'b' }, { id: 'c' }, { id: 'd' }, { id: 'e', artiest: 'Can', titel: 'Tago Mago' }];
+  const grenzen = nepGrenzen([[0, 0.9], [20, 0.9], [40, 0.2], [60, 0.9], [80, 0.9], [100, 0.9]], 100);
   const v = stelVoor(platen, ruggen);
-  assert.deepEqual(v.regels.map((r) => r.onzeker), [false, true, true, false]);
-  // b hoort op rug 1, c op rug 3: rug 2 is de extra.
-  let vast = new Map([['b', 1], ['c', 3]]);
-  let w = stelVoor(platen, ruggen, { vast, tabel: v.tabel });
-  assert.deepEqual(w.regels.map((r) => r.rug), [0, 1, 3, 4]);
-  assert.ok(w.regels.every((r) => !r.onzeker));
-  // b naar rechts tot rug 3 mag niet voorbij c als die is nagekeken; anders wijkt c.
-  vast = new Map([['b', 2], ['c', 3]]);
-  w = stelVoor(platen, ruggen, { vast });
-  assert.equal(verzet(w, 'b', 1, 5, vast, new Set(['c'])), null);
-  vast = verzet(w, 'b', 1, 5, vast, new Set());
-  assert.deepEqual([...vast], [['b', 3]]);
-  w = stelVoor(platen, ruggen, { vast });
-  assert.equal(w.regels[1].rug, 3);
-  assert.equal(w.regels[2].rug, -1);
-  assert.equal(verzet(w, 'a', -1, 5, vast, new Set()), null);
-  // Bevestigd dat c niet te zien is: geen twijfel meer.
-  vast.set('c', -1);
-  assert.ok(stelVoor(platen, ruggen, { vast }).regels.every((r) => !r.onzeker && r.box));
+  const ankers = ankersVan(v.regels);
+  assert.deepEqual([...ankers.keys()], ['a', 'e']);
+  const w = opMaat(v.regels, ruggen, grenzen, ankers);
+  assert.deepEqual(w.map((r) => [r.box.x_links, r.box.x_rechts]), [[0, 20], [20, 40], [40, 60], [60, 80], [80, 100]]);
+  assert.ok(w.every((r) => !r.onzeker));
+  assert.equal(verzet(w, ankers, 'a', -1), null);
+  const na = verzet(w, ankers, 'c', 1);
+  assert.equal(na.get('c').x, 70);
+  const x = opMaat(v.regels, ruggen, grenzen, na);
+  assert.ok(x[2].box.x_links <= 70 && x[2].box.x_rechts >= 70);
+  assert.equal(verzet(x, na, 'd', -1), null, 'niet voorbij een nagekeken plaat');
+  const foto = { id: 'f' };
+  neemPlekken(x, foto, ruggen, na);
+  assert.deepEqual(foto.ruggen.map((r) => r.plaatId), ['a', 'b', 'c', 'd', 'e']);
+  assert.ok(platen[2].plekVast && !platen[0].plekVast);
+  assert.ok(eigenRug(platen[1], { ...foto, bereik: {} }));
+  assert.deepEqual(opMaat(v.regels, ruggen, [], ankers), v.regels, 'zonder randen blijft het oude voorstel');
 });
