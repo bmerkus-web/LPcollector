@@ -300,7 +300,7 @@ main:has(#vak.actief) { padding-bottom: calc(var(--tabs) + 10px); }
 .nakijkrij { display: flex; align-items: center; justify-content: center; gap: 12px; }
 .nakijkrij .knop { flex: 1; justify-content: center; }
 .nakijken > .knop { justify-content: center; }
-.pil .stip.streep { width: 14px; border-radius: 3px; background: repeating-linear-gradient(135deg, var(--twijfel) 0 3px, transparent 3px 5px); }
+.pil .stip.arceer { width: 14px; border-radius: 3px; background: repeating-linear-gradient(135deg, var(--twijfel) 0 3px, transparent 3px 5px); }
 .voorsteltel { margin: 6px 0 0; color: var(--zacht, inherit); font-size: 14px; }
 .voorstelnaam { display: grid; gap: 2px; margin: 10px 0 0; min-height: 44px; }
 .panorama .strook i.doel { top: 0; bottom: 0; background: var(--accent); }
