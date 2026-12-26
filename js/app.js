@@ -4,7 +4,9 @@ import { kiesOpslag, bewaarFoto, haalFoto, vraagBlijvendeOpslag } from './opslag
 import { alsArtifact } from './omgeving.js';
 import { naarJpeg, voorbereidStroken, rugBeelden, grenzenInFoto } from './beeld.js';
 import { stelVoor, neemPlekken, eigenRug, verzet, opMaat, ankersVan, vastOp } from './vernieuw.js';
-import { leesRuggen, leesHoes, zetKostenTeller, OPENAI_MODELLEN } from './herkenning.js';
+import { leesRuggen, leesHoes, leesSmaak, zetKostenTeller, OPENAI_MODELLEN } from './herkenning.js';
+import { THEMAS, themaVan, vulKrat, telThemas, terugkoppeling, beoordeel, kanOntdekken, smaakVan, nieuweTelling, telBestand, maakProfiel, isLuisterBestand, stijlenUitCollectie, smaakVraag, stijlenUitAntwoord } from './ontdek.js';
+import { leesZip } from './zip.js';
 import { Discogs, naarPlaat, vindInCollectie, gewoneTekst } from './discogs.js';
 import { verwerkRuggen, verwerkOpnieuw, identificeer, kies, teSynchroniseren, plakPlaten, buurNa, neemOver, koppelExemplaar, opruimLijst } from './scan.js';
 import { kastVan, ruimOp, naamVan, voorstelNaam, nieuwVak, hernoemVak, zonderVak, verhuisVak, platenInVak, plekInVak, verschuif, plaatsIn, voegLegeIn } from './kast.js';
@@ -113,7 +115,7 @@ function telKosten(k) {
   const m = (kosten.perModel[k.model] ??= { verzoeken: 0, foto: 0, hoes: 0, invoer: 0, uitvoer: 0, dollar: 0, onbekend: 0 });
   m.verzoeken += 1;
   if (k.soort === 'hoes') m.hoes += 1;
-  else m.foto += 1;
+  else if (k.soort !== 'smaak') m.foto += 1;
   m.invoer += k.invoer;
   m.uitvoer += k.uitvoer;
   if (k.dollar == null) m.onbekend += 1;
@@ -156,7 +158,7 @@ function verversKosten() {
   const laatste = maak('ul', 'laatste');
   for (const l of kosten.laatste ?? []) {
     const tijd = new Date(l.tijd).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-    laatste.append(maak('li', null, `${tijd} · ${MODELNAMEN[l.model] ?? l.model} · ${l.soort === 'hoes' ? 'hoes' : 'vakfoto'} · ${dollars(l.dollar)}`));
+    laatste.append(maak('li', null, `${tijd} · ${MODELNAMEN[l.model] ?? l.model} · ${l.soort === 'hoes' ? 'hoes' : l.soort === 'smaak' ? 'smaak' : 'vakfoto'} · ${dollars(l.dollar)}`));
   }
   const sinds = new Date(kosten.sinds).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' });
   doos.replaceChildren(tabel, maak('p', 'sub', `Sinds ${sinds}, berekend uit de tokens die de diensten terugmelden.`), laatste);
@@ -443,7 +445,7 @@ function verversSyncTeller() {
 // ---------- Schermen ----------
 const actief = (naam) => $(`#${naam}`).classList.contains('actief');
 // Bij welk tabblad een scherm hoort.
-const TAB_VAN = { collectie: 'collectie', kast: 'kast', vak: 'kast', favorieten: 'favorieten' };
+const TAB_VAN = { collectie: 'collectie', kast: 'kast', vak: 'kast', ontdek: 'ontdek', favorieten: 'favorieten' };
 
 function toonScherm(naam) {
   const was = document.querySelector('.scherm.actief')?.id;
@@ -464,6 +466,7 @@ function renderScherm(naam) {
   if (naam === 'collectie') renderCollectie();
   if (naam === 'kast') renderKastScherm();
   if (naam === 'favorieten') renderFavorieten();
+  if (naam === 'ontdek') renderOntdek();
   if (naam === 'vak') renderVak();
   if (naam === 'instellingen') renderInstellingen();
 }
@@ -1566,6 +1569,7 @@ async function vulNummersSpotify(doos, p) {
 
 function vraagTerugzetten(p) {
   const lijst = maak('div', 'bewerklijst');
+  if (!p.oordeel) lijst.append(oordeelRij(p, () => $('#bewerkDialoog').close()));
   lijst.append(
     keuzeKnop('terug', 'Op zijn plek', `${vakNaam(p.vakId)}`, async () => {
       terugOpPlek(p);
@@ -2348,6 +2352,7 @@ function renderInstellingen() {
   $('#autoDiscogs').checked = opslag.auto;
   for (const r of document.querySelectorAll('input[name="niveau"]')) r.checked = r.value === opslag.niveau;
   renderStatistiek();
+  renderSmaakKaart();
 }
 
 function renderStatistiek() {
@@ -2575,6 +2580,12 @@ function start() {
     };
   }
   $('#exporteer').onclick = exporteer;
+  $('#smaakInvoer').onchange = (e) => {
+    const lijst = [...e.target.files];
+    e.target.value = '';
+    leesSpotifyData(lijst);
+  };
+  $('#smaakOpnieuw').onclick = () => bepaalSmaak();
   $('#importeer').onchange = (e) => importeer(e.target.files[0]).catch((fout) => meld(fout.message));
 
   for (const dlg of document.querySelectorAll('dialog')) {
@@ -2638,3 +2649,407 @@ async function verversSpotify() {
 }
 
 start();
+
+// ---------- Ontdekken ----------
+// Een krat platen uit een thema om doorheen te vegen: rechts zet je hem op, links
+// niet nu, omhoog op de stapel voor later. Na het draaien: houden, twijfel of weg.
+const DAG_MS = 24 * 3600 * 1000;
+const ontdek = {
+  get thema() { return localStorage.getItem('lp.thema') ?? 'verras'; },
+  set thema(v) { localStorage.setItem('lp.thema', v); },
+  haalKrat() { try { return JSON.parse(localStorage.getItem('lp.krat')); } catch { return null; } },
+  bewaarKrat(k) { try { localStorage.setItem('lp.krat', JSON.stringify(k)); } catch { /* alleen voor nu */ } },
+};
+let smaakProfiel = null;
+let smaakCache = null;
+function profielNu() {
+  if (smaakProfiel === null) {
+    try { smaakProfiel = JSON.parse(localStorage.getItem('lp.smaak')) ?? false; } catch { smaakProfiel = false; }
+  }
+  return smaakProfiel || null;
+}
+function bewaarProfiel(p) {
+  smaakProfiel = p;
+  smaakCache = null;
+  try { localStorage.setItem('lp.smaak', JSON.stringify(p)); } catch { /* te groot of geen opslag: alleen voor nu */ }
+}
+function smaakNu() {
+  const p = profielNu();
+  if (!p) return null;
+  if (smaakCache?.profiel !== p) smaakCache = { profiel: p, smaak: smaakVan(p) };
+  return smaakCache.smaak;
+}
+
+// De krat voor het gekozen thema; leeg of van een ander thema: een nieuwe.
+function kratNu(nieuw = false) {
+  let krat = ontdek.haalKrat();
+  if (nieuw || !krat || krat.thema !== ontdek.thema) {
+    const zonder = new Set(nieuw && krat ? krat.platen.map((k) => k.id) : []);
+    let platen = vulKrat(staat.platen, ontdek.thema, smaakNu(), { zonder });
+    if (!platen.length && zonder.size) platen = vulKrat(staat.platen, ontdek.thema, smaakNu());
+    krat = { thema: ontdek.thema, platen, i: 0, speelt: krat?.speelt ?? null };
+    ontdek.bewaarKrat(krat);
+  }
+  return krat;
+}
+
+// De volgende plaat in de krat die nog voorbij mag komen.
+function huidigeInKrat(krat) {
+  while (krat.i < krat.platen.length) {
+    const p = staat.perId.get(krat.platen[krat.i].id);
+    if (p && kanOntdekken(p)) return { p, k: krat.platen[krat.i] };
+    krat.i++;
+  }
+  return null;
+}
+
+function renderOntdek() {
+  const smaak = smaakNu();
+  const terug = terugkoppeling(staat.platen);
+  const tellen = telThemas(staat.platen, smaak, { terug });
+  if (ontdek.thema !== 'verras' && !tellen[ontdek.thema]) ontdek.thema = 'verras';
+  const themas = THEMAS.filter((t) => t.id === 'verras' || tellen[t.id]).map((t) => {
+    const b = maak('button', 'pil thema', t.naam);
+    b.setAttribute('aria-pressed', String(t.id === ontdek.thema));
+    b.append(maak('small', null, String(tellen[t.id])));
+    b.onclick = () => {
+      if (t.id === ontdek.thema) return;
+      ontdek.thema = t.id;
+      geluid.tik();
+      renderOntdek();
+    };
+    return b;
+  });
+  $('#themas').replaceChildren(...themas);
+
+  const stapel = staat.platen.filter((p) => p.stapel && !p.eruit);
+  const weg = staat.platen.filter((p) => p.oordeel === 'weg');
+  const pillen = [];
+  if (stapel.length) pillen.push(pilKnop('stapel', stapel.length, 'Op de stapel', () => toonOntdekLijst('Op de stapel', stapel, 'stapel')));
+  if (weg.length) pillen.push(pilKnop('weg', weg.length, 'Weg', () => toonOntdekLijst('Weg', weg, 'oordeel')));
+  if (!profielNu()) {
+    const s = maak('button', 'pil smaakpil');
+    s.innerHTML = `${icoon('luister')}<span>Smaak</span>`;
+    s.onclick = (e) => { e.preventDefault(); $('#smaakInvoer').click(); };
+    pillen.push(s);
+  }
+  $('#ontdekPillen').replaceChildren(...pillen);
+
+  const krat = kratNu();
+  const doos = $('#krat');
+  const speelt = krat.speelt && staat.perId.get(krat.speelt);
+  if (speelt) {
+    doos.replaceChildren(speelKaart(speelt, krat));
+    return;
+  }
+  const nu = huidigeInKrat(krat);
+  ontdek.bewaarKrat(krat);
+  if (!nu) {
+    const leeg = maak('div', 'leeg kratleeg');
+    leeg.innerHTML = icoon('plaat');
+    const b = maak('button', 'knop hoofd', 'Nieuwe krat');
+    b.onclick = () => { kratNu(true); geluid.klik(); renderOntdek(); };
+    leeg.append(b);
+    doos.replaceChildren(leeg);
+    return;
+  }
+  const volgende = krat.platen.slice(krat.i + 1).map((k) => staat.perId.get(k.id)).find((p) => p && kanOntdekken(p));
+  const achter = volgende ? ontdekKaart(volgende, {}, true) : maak('div');
+  const kaart = ontdekKaart(nu.p, nu.k);
+  const voortgang = maak('div', 'kratvoortgang');
+  krat.platen.forEach((_, i) => voortgang.append(maak('span', i < krat.i ? 'gedaan' : i === krat.i ? 'nu' : '')));
+  const knoppen = maak('div', 'veegknoppen');
+  const knop = (naam, label, klasse, actie) => {
+    const b = maak('button', `rond ${klasse}`);
+    b.innerHTML = icoon(naam);
+    b.setAttribute('aria-label', label);
+    b.onclick = () => gooi(kaart, actie);
+    return b;
+  };
+  knoppen.append(
+    knop('sluit', 'Niet nu', 'nee', 'nee'),
+    knop('stapel', 'Op de stapel', 'later', 'later'),
+    knop('luister', 'Zet op', 'ja', 'ja'),
+  );
+  const stapelvlak = maak('div', 'kaartstapel');
+  stapelvlak.append(achter, kaart);
+  doos.replaceChildren(voortgang, stapelvlak, knoppen);
+  veegbaar(kaart, (actie) => gooi(kaart, actie, true));
+}
+
+function pilKnop(naam, aantal, label, actie) {
+  const b = maak('button', 'pil');
+  b.innerHTML = icoon(naam);
+  b.append(maak('b', null, String(aantal)));
+  b.setAttribute('aria-label', label);
+  b.onclick = actie;
+  return b;
+}
+
+// De kaart van een plaat: hoes, wie en wat, waarom, en waar hij staat.
+function ontdekKaart(p, k, achter = false) {
+  const kaart = maak('article', `ontdekkaart${achter ? ' achter' : ''}`);
+  const vlak = maak('div', 'hoesvlak');
+  vlak.style.backgroundColor = kaftKleur(p.artiest || p.id);
+  if (p.hoes || p.hoesFotoId) {
+    const img = maak('img');
+    img.alt = '';
+    img.draggable = false;
+    img.onerror = () => img.remove();
+    if (p.hoes) img.src = p.hoes;
+    else fotoUrl(p.hoesFotoId).then((u) => { if (u) img.src = u; });
+    vlak.append(img);
+  } else {
+    vlak.append(maak('span', 'hoestekst', [p.artiest, p.titel].filter(Boolean).join('\n')));
+  }
+  if (achter) {
+    kaart.append(vlak);
+    return kaart;
+  }
+  for (const [klasse, tekst] of [['ja', 'Zet op'], ['nee', 'Niet nu'], ['later', 'Later']]) vlak.append(maak('span', `stempel ${klasse}`, tekst));
+  const prijs = maak('span', 'prijs');
+  prijs.hidden = true;
+  vlak.append(prijs);
+  toonPrijs(p, prijs);
+  const info = maak('div', 'info');
+  info.append(maak('b', 'titel', p.titel || p.gelezen?.titel || '?'));
+  info.append(maak('span', 'wie', [p.artiest || p.gelezen?.artiest, p.jaar].filter(Boolean).join(' · ')));
+  const reden = k.reden ?? beoordeel(p, smaakNu(), terugkoppeling(staat.platen)).reden;
+  if (reden && !themaVan(ontdek.thema).trash) info.append(maak('small', 'reden', reden));
+  const labels = maak('div', 'labels');
+  for (const s of (p.stijlen?.length ? p.stijlen : p.genres ?? []).slice(0, 3)) labels.append(maak('span', null, s));
+  if (labels.childElementCount) info.append(labels);
+  info.append(plekKnop(p));
+  kaart.append(vlak, info);
+  return kaart;
+}
+
+// Waar de plaat staat; tikken wijst hem aan in het vak.
+function plekKnop(p) {
+  const { index, totaal } = plekInVak(p, staat.platen);
+  const b = maak('button', 'plek');
+  b.innerHTML = icoon('kast');
+  b.append(maak('span', null, index >= 0 ? `${vakNaam(p.vakId)} · ${index + 1} van ${totaal}` : vakNaam(p.vakId)));
+  b.onclick = (e) => { e.stopPropagation(); openVak(p.vakId, p.id); };
+  return b;
+}
+
+// Bij Trash or cash: wat hij ongeveer opbrengt (laagste prijs op Discogs).
+const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
+function toonPrijs(p, el) {
+  if (!themaVan(ontdek.thema).trash || !p.discogsId) return;
+  const zet = (pr) => {
+    if (!el.isConnected && el.parentNode == null) return;
+    if (pr?.waarde == null) return;
+    el.textContent = `vanaf ${pr.munt === 'EUR' ? euro.format(pr.waarde) : `${Math.round(pr.waarde)} ${pr.munt}`}`;
+    el.hidden = false;
+  };
+  if (p.prijs && Date.now() - p.prijs.gekeken < 30 * DAG_MS) {
+    zet(p.prijs);
+    return;
+  }
+  const d = discogs();
+  if (!d) return;
+  d.marktprijs(p.discogsId).then(async (pr) => {
+    p.prijs = { ...pr, gekeken: Date.now() };
+    await bewaarPlaten([p]);
+    zet(p.prijs);
+  }).catch(() => {});
+}
+
+// Slepen met de vinger: rechts, links of omhoog voorbij de drempel is een keuze.
+function veegbaar(kaart, kies) {
+  let start = null;
+  const stempels = Object.fromEntries(['ja', 'nee', 'later'].map((k) => [k, $(`.stempel.${k}`, kaart)]));
+  kaart.onpointerdown = (e) => {
+    if (e.target.closest('button')) return;
+    start = { x: e.clientX, y: e.clientY, id: e.pointerId };
+    kaart.setPointerCapture(e.pointerId);
+    kaart.style.transition = 'none';
+  };
+  kaart.onpointermove = (e) => {
+    if (!start || e.pointerId !== start.id) return;
+    const dx = e.clientX - start.x;
+    const dy = e.clientY - start.y;
+    kaart.style.transform = `translate(${dx}px, ${Math.min(dy, 40)}px) rotate(${dx / 18}deg)`;
+    stempels.ja.style.opacity = String(Math.max(0, Math.min(1, dx / 90)));
+    stempels.nee.style.opacity = String(Math.max(0, Math.min(1, -dx / 90)));
+    stempels.later.style.opacity = String(Math.abs(dx) < 60 ? Math.max(0, Math.min(1, -dy / 90)) : 0);
+  };
+  const los = (e) => {
+    if (!start || e.pointerId !== start.id) return;
+    const dx = e.clientX - start.x;
+    const dy = e.clientY - start.y;
+    start = null;
+    const keuze = dx > 90 ? 'ja' : dx < -90 ? 'nee' : dy < -90 && Math.abs(dx) < 80 ? 'later' : null;
+    if (keuze) {
+      kies(keuze);
+      return;
+    }
+    kaart.style.transition = '';
+    kaart.style.transform = '';
+    for (const s of Object.values(stempels)) s.style.opacity = '';
+  };
+  kaart.onpointerup = los;
+  kaart.onpointercancel = los;
+}
+
+// De kaart wegvliegen en de keuze verwerken.
+function gooi(kaart, actie, gesleept = false) {
+  if (kaart.dataset.weg) return;
+  kaart.dataset.weg = '1';
+  const doel = { ja: 'translate(140%, 0) rotate(18deg)', nee: 'translate(-140%, 0) rotate(-18deg)', later: 'translate(0, -130%)' }[actie];
+  if (!gesleept) $(`.stempel.${actie}`, kaart).style.opacity = '1';
+  kaart.style.transition = 'transform .28s ease-in, opacity .28s ease-in';
+  kaart.style.transform = doel;
+  kaart.style.opacity = '0';
+  const krat = kratNu();
+  const nu = huidigeInKrat(krat);
+  if (!nu) return;
+  const { p } = nu;
+  krat.i++;
+  if (actie === 'ja') {
+    geluid.goed();
+    p.ontdekt = Date.now();
+    delete p.stapel;
+    draai(p);
+    krat.speelt = p.id;
+  } else if (actie === 'nee') {
+    geluid.tik();
+    p.nietNu = Date.now();
+  } else {
+    geluid.klik();
+    p.stapel = Date.now();
+  }
+  ontdek.bewaarKrat(krat);
+  bewaarPlaten([p]).then(() => verversEruit());
+  setTimeout(() => renderOntdek(), 260);
+}
+
+// Op de draaitafel: de plaat glijdt uit de hoes. Na het luisteren: het oordeel.
+function speelKaart(p, krat) {
+  const doos = maak('div', 'speelt');
+  const draaitafel = maak('div', 'draaitafel');
+  const schijf = maak('div', 'schijf');
+  schijf.style.setProperty('--label', kaftKleur(p.artiest || p.id));
+  const hoes = ontdekKaart(p, {}, true);
+  draaitafel.append(schijf, hoes);
+  const info = maak('div', 'info');
+  info.append(maak('b', 'titel', p.titel || '?'), maak('span', 'wie', [p.artiest, p.jaar].filter(Boolean).join(' · ')), plekKnop(p));
+  const klaar = () => {
+    krat.speelt = null;
+    ontdek.bewaarKrat(krat);
+    renderOntdek();
+  };
+  const sluit = maak('button', 'rond sluitspeel');
+  sluit.innerHTML = icoon('sluit');
+  sluit.setAttribute('aria-label', 'Verder zonder oordeel');
+  sluit.onclick = klaar;
+  doos.append(sluit, draaitafel, info, oordeelRij(p, klaar));
+  return doos;
+}
+
+// Houden, twijfel of weg.
+function oordeelRij(p, daarna) {
+  const rij = maak('div', 'oordeel');
+  for (const [waarde, naam, tekst] of [['houden', 'hart', 'Houden'], ['twijfel', 'twijfel', 'Twijfel'], ['weg', 'weg', 'Weg']]) {
+    const b = maak('button', `knop ${waarde}`);
+    b.innerHTML = icoon(naam);
+    b.append(maak('span', null, tekst));
+    b.onclick = async () => {
+      p.oordeel = waarde;
+      p.beoordeeld = Date.now();
+      if (waarde === 'houden') geluid.goed();
+      else if (waarde === 'weg') geluid.twijfel();
+      else geluid.klik();
+      daarna?.();
+      await bewaarPlaten([p]);
+    };
+    rij.append(b);
+  }
+  return rij;
+}
+
+// De stapel of de platen die weg mogen, met een knop om ze eraf te halen.
+function toonOntdekLijst(titel, platen, veld) {
+  const lijst = lijstVan(platen, {
+    knop: (p) => {
+      const b = maak('button', 'rond terugknop');
+      b.innerHTML = icoon(veld === 'stapel' ? 'sluit' : 'terug');
+      b.setAttribute('aria-label', veld === 'stapel' ? 'Van de stapel' : 'Toch houden');
+      b.onclick = async (e) => {
+        e.stopPropagation();
+        delete p[veld];
+        b.closest('li').remove();
+        await bewaarPlaten([p]);
+      };
+      return b;
+    },
+  });
+  toonBlad(titel, lijst);
+}
+
+// ---------- Smaak uit Spotify ----------
+async function leesSpotifyData(bestanden) {
+  const kaart = $('#smaakWie');
+  try {
+    kaart.textContent = 'Lezen…';
+    const telling = nieuweTelling();
+    for (const f of bestanden) {
+      if (/\.zip$/i.test(f.name) || f.type.includes('zip')) {
+        for (const b of await leesZip(f, isLuisterBestand)) telBestand(telling, b.naam, JSON.parse(await b.tekst()));
+      } else if (isLuisterBestand(f.name)) {
+        telBestand(telling, f.name, JSON.parse(await f.text()));
+      }
+    }
+    if (!telling.artiesten.size && !telling.kort.length) throw new Error('Geen luistergeschiedenis gevonden');
+    const profiel = maakProfiel(telling);
+    profiel.stijlen = stijlenUitCollectie(staat.platen, smaakVan(profiel));
+    profiel.bron = 'collectie';
+    bewaarProfiel(profiel);
+    geluid.goed();
+    ontdek.bewaarKrat(null);
+    renderSmaakKaart();
+    await bepaalSmaak();
+  } catch (fout) {
+    renderSmaakKaart();
+    meld(fout.message ?? String(fout));
+  }
+}
+
+// De stijlen van de collectie laten wegen tegen wat je luistert (één vraag aan het model).
+async function bepaalSmaak() {
+  const profiel = profielNu();
+  if (!profiel) return;
+  const kanVragen = alsArtifact() || opslag.claude || opslag.openai;
+  if (!kanVragen) return;
+  const vraagData = smaakVraag(profiel, staat.platen);
+  if (!vraagData.stijlen.length) return;
+  $('#smaakWie').textContent = 'Smaak bepalen…';
+  $('#smaakOpnieuw').disabled = true;
+  try {
+    const json = await leesSmaak(sleutels(), vraagData, opslag.niveau);
+    const stijlen = stijlenUitAntwoord(json, vraagData.stijlen);
+    if (!Object.keys(stijlen).length) throw new Error('Geen smaak gevonden');
+    bewaarProfiel({ ...profiel, stijlen: { ...profiel.stijlen, ...stijlen }, bron: 'model', bepaald: Date.now() });
+    ontdek.bewaarKrat(null);
+    geluid.goed();
+  } catch (fout) {
+    meld(fout.message ?? String(fout));
+  } finally {
+    $('#smaakOpnieuw').disabled = false;
+    renderSmaakKaart();
+  }
+}
+
+function renderSmaakKaart() {
+  const p = profielNu();
+  $('#smaakOpnieuw').hidden = !p || !(alsArtifact() || opslag.claude || opslag.openai);
+  if (!p) {
+    $('#smaakWie').textContent = '';
+    return;
+  }
+  const top = p.artiesten.slice(0, 3).map((a) => a[0]).join(', ');
+  const stijlen = Object.keys(p.stijlen ?? {}).length;
+  $('#smaakWie').textContent = `${p.uren.toLocaleString('nl-NL')} uur · ${top}${stijlen ? ` · ${stijlen} stijlen` : ''}`;
+}

@@ -228,11 +228,13 @@ async function vraagViaArtifact(beelden, tekst, schema) {
   const lijst = Array.isArray(beelden) ? beelden : [beelden];
   const sample = await capaciteit('sample');
   if (!sample) throw new Error('Herkenning is hier niet beschikbaar');
-  const grenzen = await sample.limits?.();
+  const grenzen = lijst.length ? await sample.limits?.() : null;
   if (grenzen && !grenzen.images) throw new Error('Foto\'s worden hier niet ondersteund');
   const opdracht = `${tekst}\n\nAnswer with only a JSON object that matches this JSON schema, nothing else:\n${JSON.stringify(schema)}`;
   try {
-    return await sample.json(opdracht, { images: lijst.map((b) => b.blob), modelTier: 'default', cache: false });
+    const opties = { modelTier: 'default', cache: false };
+    if (lijst.length) opties.images = lijst.map((b) => b.blob);
+    return await sample.json(opdracht, opties);
   } catch (fout) {
     if (fout?.code === 'not_granted') throw new Error('Geen toestemming voor herkenning');
     if (fout?.code === 'rate_limited') throw new Error('Even te veel verzoeken, probeer zo opnieuw');
@@ -376,4 +378,43 @@ export function schoonRuggen(ruggen, breedte) {
 export async function leesHoes(apiSleutel, beeld, niveau = 'beste') {
   if (alsArtifact()) return vraagViaArtifact(beeld, HOES_PROMPT, HOES_SCHEMA);
   return vraag(apiSleutel, [{ beeld: beeld.base64 }, { tekst: HOES_PROMPT }], HOES_SCHEMA, niveau, 'hoes');
+}
+
+// ---------- Smaak ----------
+export const SMAAK_SCHEMA = {
+  type: 'object',
+  properties: {
+    stijlen: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          stijl: { type: 'string' },
+          gewicht: { type: 'number' },
+          zoals: { type: 'array', items: { type: 'string' } },
+        },
+        required: ['stijl', 'gewicht', 'zoals'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['stijlen'],
+  additionalProperties: false,
+};
+
+export function smaakPrompt({ artiesten, stijlen }) {
+  return `These are the artists someone listens to most on Spotify, with hours listened (recent listening counts more). Their taste is eclectic.
+${artiesten.join('\n')}
+
+Their vinyl collection, mostly inherited, is tagged with these Discogs genres and styles:
+${stijlen.join('\n')}
+
+For every genre and style in that list, estimate how much this person would enjoy records in it, as gewicht from -1 (would not like it) through 0 (no idea) to 1 (loves it). Judge each style on its own. In zoals, name up to two artists from their listening list that show why, or none. Use the style names exactly as written.`;
+}
+
+// De smaak per stijl uit de meest geluisterde artiesten. Alleen tekst, geen foto.
+export async function leesSmaak(sleutels, vraagData, niveau = 'gebalanceerd') {
+  const tekst = smaakPrompt(vraagData);
+  if (alsArtifact()) return vraagViaArtifact([], tekst, SMAAK_SCHEMA);
+  return vraag(sleutels, [{ tekst }], SMAAK_SCHEMA, niveau, 'smaak');
 }

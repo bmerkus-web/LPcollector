@@ -18,6 +18,7 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-56** (zelf) Ontdekken: een nieuw tabblad met een krat platen per thema (Verras me, Dicht bij huis, Freak & fusion, Wereldgroove, Golden oldies, Onbekend terrein, Trash or cash). Vegen: rechts zet je hem op (de plaat glijdt uit de hoes), links niet nu, omhoog op de stapel. Na het draaien houden, twijfel of weg; dat stuurt de keuzes bij. De smaak komt uit de Spotify-export (zip, blijft op het apparaat), één vraag aan het model weegt de stijlen van de collectie. Bij Trash or cash de laagste prijs op Discogs.
 - **LP-55** (zelf) Nakijken: de pijlen bladeren langs wat nog nagekeken moet worden, net als elders in de app; verschuiven gaat met "Rug naar links" en "Rug naar rechts". Ruggen opnieuw verdelen begint echt opnieuw en vergeet eerder bevestigde plekken.
 - **LP-54** (zelf) Nakijken: een pijl verplaatst de plaat precies één rug, in plaats van hem over twee ruggen op te rekken. Ligt hij al over twee ruggen, dan kiest de pijl een van die twee.
 - **LP-53** (zelf) Zwarte foto bij het nakijken na het invoegen van een plaat: foto's worden als bytes bewaard in plaats van als bestand (dat kan op de iPhone wegvallen), oude foto's worden vanzelf omgezet, een foto die nog in beeld staat wordt gered, en zonder leesbare foto gaat nakijken niet door. Een ingevoegde plaat krijgt bij nakijken een eigen rug.

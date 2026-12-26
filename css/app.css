@@ -113,7 +113,7 @@ main { max-width: 860px; margin: 0 auto; padding: 0 16px calc(var(--tabs) + 24px
 /* Tabbalk */
 .tabs {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 6;
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(5, 1fr);
   height: var(--tabs); padding: 6px max(8px, calc((100% - 560px) / 2)) var(--veilig-onder);
   background: color-mix(in srgb, var(--vlak) 94%, transparent); backdrop-filter: blur(12px);
   border-top: 1px solid var(--rand);
@@ -644,3 +644,91 @@ body.plaatst #plekKaart { visibility: hidden; }
 .kosten .totaal td { font-weight: 700; }
 .laatste { list-style: none; margin: 8px 0 0; padding: 0; font-size: 13px; color: var(--zacht); display: grid; gap: 2px; }
 #kostenWissen { margin-top: 12px; }
+
+/* Ontdekken: thema's, een krat om doorheen te vegen en de draaitafel */
+.ontdekpillen { display: flex; gap: 6px; min-height: 34px; }
+.ontdekpillen .pil svg { width: 16px; height: 16px; }
+.themas { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px 14px; padding: 2px 16px; scrollbar-width: none; }
+.themas::-webkit-scrollbar { display: none; }
+.pil.thema { flex: none; cursor: pointer; font-weight: 600; color: var(--ink); }
+.pil.thema small { color: var(--zacht); font-weight: 500; font-variant-numeric: tabular-nums; }
+.pil.thema[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+.pil.thema[aria-pressed="true"] small { color: inherit; opacity: 0.7; }
+.krat { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+#ontdek .kopregel { margin-bottom: 10px; }
+.kratvoortgang { display: flex; gap: 5px; }
+.kratvoortgang span { width: 7px; height: 7px; border-radius: 50%; background: var(--rand); }
+.kratvoortgang .gedaan { background: var(--zacht); }
+.kratvoortgang .nu { background: var(--accent); width: 18px; border-radius: 4px; }
+.kaartstapel { position: relative; width: min(100%, 380px, max(220px, calc(100dvh - 520px))); display: grid; }
+.kaartstapel > * { grid-area: 1 / 1; }
+.ontdekkaart {
+  background: var(--vlak); border-radius: 22px; overflow: hidden; box-shadow: 0 10px 30px var(--schaduw);
+  touch-action: none; user-select: none; -webkit-user-select: none; transition: transform .25s ease; will-change: transform;
+}
+.ontdekkaart.achter { transform: scale(0.94) translateY(16px); opacity: 0.55; pointer-events: none; align-self: start; }
+.hoesvlak { position: relative; aspect-ratio: 1; display: grid; place-items: center; }
+.hoesvlak img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.hoestekst { white-space: pre-line; text-align: center; padding: 24px; font-family: var(--kop); font-weight: 800; font-size: 26px; color: #fff; text-shadow: 0 1px 8px rgba(0, 0, 0, .35); }
+.stempel {
+  position: absolute; top: 22px; padding: 4px 12px; border: 3px solid currentColor; border-radius: 10px;
+  font-family: var(--kop); font-weight: 800; font-size: 26px; text-transform: uppercase; letter-spacing: .04em;
+  background: rgba(0, 0, 0, .25); opacity: 0; pointer-events: none;
+}
+.stempel.ja { left: 18px; color: #3ddc84; transform: rotate(-12deg); }
+.stempel.nee { right: 18px; color: #ff5a5a; transform: rotate(12deg); }
+.stempel.later { left: 50%; top: auto; bottom: 22px; translate: -50% 0; color: #ffc53d; }
+.prijs { position: absolute; left: 12px; bottom: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(0, 0, 0, .7); color: #fff; font-weight: 700; font-size: 15px; }
+.ontdekkaart .info, .speelt .info { display: grid; gap: 3px; padding: 12px 16px 12px; }
+.ontdekkaart .titel, .speelt .titel { font-family: var(--kop); font-size: 21px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ontdekkaart .wie, .speelt .wie { color: var(--zacht); }
+.ontdekkaart .reden { color: var(--accent); font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ontdekkaart .labels { display: flex; flex-wrap: wrap; gap: 5px; }
+.ontdekkaart .labels span { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--zacht) 14%, transparent); color: var(--zacht); }
+.plek { justify-self: start; display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 4px 0; border: 0; background: none; color: var(--ink); font-size: 14px; cursor: pointer; }
+.plek svg { width: 18px; height: 18px; color: var(--accent); }
+.veegknoppen { display: flex; align-items: center; justify-content: center; gap: 22px; }
+.veegknoppen .rond { width: 60px; height: 60px; box-shadow: 0 4px 14px var(--schaduw); }
+.veegknoppen .rond svg { width: 26px; height: 26px; }
+.veegknoppen .nee { color: #e5484d; }
+.veegknoppen .later { width: 48px; height: 48px; color: #d99a00; }
+.veegknoppen .later svg { width: 20px; height: 20px; }
+.veegknoppen .ja { width: 72px; height: 72px; background: var(--accent); color: #fff; border-color: var(--accent); }
+.veegknoppen .ja svg { width: 32px; height: 32px; margin-left: 3px; }
+.kratleeg .knop { margin-top: 8px; }
+
+.speelt { position: relative; width: min(100%, 380px); display: grid; gap: 8px; }
+.speelt .draaitafel { width: min(78%, max(200px, calc(100dvh - 500px))); }
+.sluitspeel { position: absolute; top: 0; right: 0; z-index: 2; }
+.draaitafel { position: relative; width: 78%; margin: 8px 0 0 4%; }
+.draaitafel .ontdekkaart.achter { transform: none; opacity: 1; position: relative; z-index: 1; border-radius: 10px; }
+.draaitafel .ontdekkaart.achter .hoesvlak { border-radius: 10px; }
+.schijf {
+  position: absolute; top: 3%; left: 3%; width: 94%; aspect-ratio: 1; border-radius: 50%;
+  background:
+    radial-gradient(circle, #111 0 3%, var(--label) 3.5% 17%, #151515 17.5% 19%, transparent 19.5%),
+    repeating-radial-gradient(circle, #1b1b1b 0 1.2px, #232323 1.6px 2.6px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .4);
+  animation: uitDeHoes .9s cubic-bezier(.2, .8, .2, 1) forwards, draai 1.8s linear infinite;
+}
+@keyframes uitDeHoes { from { translate: 0 0; } to { translate: 30% 0; } }
+@keyframes draai { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .schijf { animation: uitDeHoes .01s forwards; } }
+.oordeel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.oordeel .knop { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; }
+.oordeel .knop svg { width: 24px; height: 24px; }
+.oordeel .houden svg { color: var(--accent); }
+.oordeel .weg svg { color: #e5484d; }
+@media (max-height: 740px) {
+  .kaartstapel { width: min(100%, 380px); }
+  .ontdekkaart:not(.achter) .hoesvlak, .kaartstapel .achter .hoesvlak { aspect-ratio: auto; height: max(150px, calc(100dvh - 480px)); }
+  .ontdekkaart .hoesvlak img { object-fit: contain; }
+  .hoestekst { font-size: 20px; }
+  .ontdekkaart .labels { display: none; }
+  .kratvoortgang { display: none; }
+  .veegknoppen .rond { width: 52px; height: 52px; }
+  .veegknoppen .later { width: 44px; height: 44px; }
+  .veegknoppen .ja { width: 62px; height: 62px; }
+  .speelt .draaitafel { width: min(70%, max(160px, calc(100dvh - 470px))); }
+  .oordeel .knop { flex-direction: row; justify-content: center; padding: 8px 6px; }
+}

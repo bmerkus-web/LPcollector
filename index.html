@@ -71,6 +71,9 @@
     <symbol id="i-samen" viewBox="0 0 24 24"><path d="M4 5v14M20 5v14M8 12h8M10 9l-3 3 3 3M14 9l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-luister" viewBox="0 0 24 24"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></symbol>
     <symbol id="i-speel" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 8.5v7l6-3.5z" fill="currentColor"/></symbol>
+    <symbol id="i-ontdek" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z" fill="currentColor"/></symbol>
+    <symbol id="i-twijfel" viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4.5 2.6c-.9.5-1.5 1.2-1.5 2.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="18" r="1.2" fill="currentColor"/></symbol>
+    <symbol id="i-stapel" viewBox="0 0 24 24"><path d="M7 4h10v16l-5-3.5L7 20z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
     <symbol id="i-terug" viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-verplaats" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-opnieuw" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -126,6 +129,12 @@
     </section>
 
     <!-- Favorieten -->
+    <section id="ontdek" class="scherm">
+      <div class="kopregel"><div><h1>Ontdek</h1></div><div id="ontdekPillen" class="ontdekpillen"></div></div>
+      <div id="themas" class="themas" role="group" aria-label="Thema"></div>
+      <div id="krat" class="krat"></div>
+    </section>
+
     <section id="favorieten" class="scherm">
       <div class="kopregel"><div><h1>Favorieten</h1><p class="sub" id="favorietenSub"></p></div></div>
       <div id="uitKast" class="sectie" hidden><h2>Uit de kast</h2><div class="inhoud"></div></div>
@@ -222,6 +231,13 @@
         <span class="rij"><button id="spotifyKoppel" class="knop">Koppelen</button><small id="spotifyWie"></small></span>
       </div>
 
+      <div class="kaart" id="smaakKaart">
+        <h2>Smaak</h2>
+        <p class="sub">Spotify → Privacy → Download je gegevens (uitgebreide luistergeschiedenis). Kies de zip; hij blijft op dit apparaat.</p>
+        <span class="rij"><label class="knop">Spotify-gegevens<input type="file" id="smaakInvoer" accept=".zip,.json,application/zip,application/json" multiple hidden></label><button id="smaakOpnieuw" class="knop" hidden>Opnieuw bepalen</button></span>
+        <small id="smaakWie"></small>
+      </div>
+
       <div class="kaart alleen-artifact">
         <h2>Discogs</h2>
         <p class="sub">Discogs werkt alleen in de app-versie. Hier in Claude herkent Claude de platen zelf en blijft de collectie in deze pagina bewaard.</p>
@@ -242,6 +258,7 @@
     <button data-tab="collectie"><svg><use href="#i-raster"/></svg><span>Collectie</span></button>
     <button data-tab="kast"><svg><use href="#i-kast"/></svg><span>Platenkast</span></button>
     <button data-tab="scannen" class="scan"><svg><use href="#i-camera"/></svg><span>Scannen</span></button>
+    <button data-tab="ontdek"><svg><use href="#i-ontdek"/></svg><span>Ontdek</span></button>
     <button data-tab="favorieten"><svg><use href="#i-hart"/></svg><span>Favorieten</span><span id="eruitTeller" class="teller" hidden></span></button>
   </nav>
 

@@ -211,6 +211,12 @@ export class Discogs {
     }, true);
   }
 
+  // De laagste prijs op de marktplaats en hoeveel er te koop zijn.
+  async marktprijs(id) {
+    const json = await this.verzoek(`/marketplace/stats/${id}?curr_abbr=EUR`, {}, true);
+    return { waarde: json?.lowest_price?.value ?? null, munt: json?.lowest_price?.currency ?? 'EUR', teKoop: json?.num_for_sale ?? 0 };
+  }
+
   release(id) {
     return this.verzoek(`/releases/${id}`);
   }
