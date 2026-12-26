@@ -120,3 +120,22 @@ test('Smaak zonder model uit de collectie, en het antwoord van het model', () =>
   const uit = stijlenUitAntwoord({ stijlen: [{ stijl: 'Afrobeat', gewicht: 1.4, zoals: ['Tony Allen'] }, { stijl: 'Verzonnen', gewicht: 1, zoals: [] }] }, vraag.stijlen);
   assert.deepEqual(uit, { Afrobeat: { w: 1, zoals: ['Tony Allen'] } });
 });
+
+test('Stapels van de week: vast binnen de week, nieuw de week erna, geen plaat dubbel', async () => {
+  const { weekVan, stapelsVanDeWeek } = await import('../js/ontdek.js');
+  assert.equal(weekVan(new Date(2026, 11, 28, 12).getTime()), '2026-W53');
+  assert.equal(weekVan(new Date(2027, 0, 3, 12).getTime()), '2026-W53');
+  assert.equal(weekVan(new Date(2027, 0, 4, 12).getTime()), '2027-W01');
+  assert.equal(weekVan(new Date(2026, 0, 1, 12).getTime()), '2026-W01');
+  const s = smaakVan({ artiesten: [], albums: [], stijlen: { Fusion: { w: 0.8, zoals: [] } } });
+  const platen = Array.from({ length: 60 }, (_, i) => plaat(`p${i}`, `A${i}`, i % 2 ? ['Fusion'] : ['Pop'], { jaar: 1960 + (i % 30) }));
+  const ma = new Date(2026, 11, 28, 9).getTime();
+  const a = stapelsVanDeWeek(platen, s, { nu: ma });
+  const b = stapelsVanDeWeek(platen, s, { nu: ma + 4 * 86400000 });
+  const c = stapelsVanDeWeek(platen, s, { nu: ma + 7 * 86400000 });
+  assert.deepEqual(a, b);
+  assert.notDeepEqual(a.themas, c.themas);
+  const alle = Object.entries(a.themas).filter(([id]) => id !== 'verras').flatMap(([, k]) => k).map((k) => k.id);
+  assert.equal(new Set(alle).size, alle.length);
+  assert.ok(a.themas.freak.length && a.themas.verras.length);
+});
