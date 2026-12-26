@@ -645,64 +645,61 @@ body.plaatst #plekKaart { visibility: hidden; }
 .laatste { list-style: none; margin: 8px 0 0; padding: 0; font-size: 13px; color: var(--zacht); display: grid; gap: 2px; }
 #kostenWissen { margin-top: 12px; }
 
-/* Ontdekken: thema's, een krat om doorheen te vegen en de draaitafel */
+/* Ontdekken: per thema een stapel van de week, en de draaitafel */
 .ontdekpillen { display: flex; gap: 6px; min-height: 34px; }
 .ontdekpillen .pil svg { width: 16px; height: 16px; }
-.themas { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px 14px; padding: 2px 16px; scrollbar-width: none; }
-.themas::-webkit-scrollbar { display: none; }
-.pil.thema { flex: none; cursor: pointer; font-weight: 600; color: var(--ink); }
-.pil.thema small { color: var(--zacht); font-weight: 500; font-variant-numeric: tabular-nums; }
-.pil.thema[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
-.pil.thema[aria-pressed="true"] small { color: inherit; opacity: 0.7; }
-.krat { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-#ontdek .kopregel { margin-bottom: 10px; }
-.kratvoortgang { display: flex; gap: 5px; }
-.kratvoortgang span { width: 7px; height: 7px; border-radius: 50%; background: var(--rand); }
-.kratvoortgang .gedaan { background: var(--zacht); }
+.stapels { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(160px, 42vw), 1fr)); gap: 22px 14px; }
+.stapel { display: grid; gap: 2px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.stapel b { font-size: 16px; margin-top: 8px; }
+.stapel small { color: var(--zacht); }
+.fan { position: relative; aspect-ratio: 1; margin: 6px 8px 0; }
+.fan .minihoes { position: absolute; inset: 0; border-radius: 8px; box-shadow: 0 4px 12px var(--schaduw); }
+.fan .minihoes:nth-last-child(2) { transform: rotate(-6deg) translate(-6%, 2%); }
+.fan .minihoes:nth-last-child(3) { transform: rotate(7deg) translate(7%, 3%); }
+.stapel:active .fan .minihoes:last-child { transform: scale(0.97); }
+.minihoes { overflow: hidden; display: grid; place-items: center; }
+.minihoes img { width: 100%; height: 100%; object-fit: cover; }
+.minihoes span { padding: 8px; text-align: center; color: #fff; font-family: var(--kop); font-weight: 800; font-size: 14px; line-height: 1.15; text-shadow: 0 1px 6px rgba(0, 0, 0, .35); }
+.themakop { align-items: center; }
+.themakop h1 { font-size: clamp(24px, 6.5vw, 32px); }
+.carrousel {
+  display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -16px; padding: 4px 9vw 14px;
+  scrollbar-width: none; overscroll-behavior-x: contain;
+}
+.carrousel::-webkit-scrollbar { display: none; }
+.carrousel .ontdekkaart { flex: 0 0 min(82vw, 380px); scroll-snap-align: center; }
+.kratvoortgang { display: flex; justify-content: center; gap: 5px; margin-top: 2px; }
+.kratvoortgang span { width: 7px; height: 7px; border-radius: 50%; background: var(--rand); transition: width .2s; }
 .kratvoortgang .nu { background: var(--accent); width: 18px; border-radius: 4px; }
-.kaartstapel { position: relative; width: min(100%, 380px, max(220px, calc(100dvh - 520px))); display: grid; }
-.kaartstapel > * { grid-area: 1 / 1; }
-.ontdekkaart {
-  background: var(--vlak); border-radius: 22px; overflow: hidden; box-shadow: 0 10px 30px var(--schaduw);
-  touch-action: none; user-select: none; -webkit-user-select: none; transition: transform .25s ease; will-change: transform;
-}
-.ontdekkaart.achter { transform: scale(0.94) translateY(16px); opacity: 0.55; pointer-events: none; align-self: start; }
-.hoesvlak { position: relative; aspect-ratio: 1; display: grid; place-items: center; }
-.hoesvlak img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
-.hoestekst { white-space: pre-line; text-align: center; padding: 24px; font-family: var(--kop); font-weight: 800; font-size: 26px; color: #fff; text-shadow: 0 1px 8px rgba(0, 0, 0, .35); }
-.stempel {
-  position: absolute; top: 22px; padding: 4px 12px; border: 3px solid currentColor; border-radius: 10px;
-  font-family: var(--kop); font-weight: 800; font-size: 26px; text-transform: uppercase; letter-spacing: .04em;
-  background: rgba(0, 0, 0, .25); opacity: 0; pointer-events: none;
-}
-.stempel.ja { left: 18px; color: #3ddc84; transform: rotate(-12deg); }
-.stempel.nee { right: 18px; color: #ff5a5a; transform: rotate(12deg); }
-.stempel.later { left: 50%; top: auto; bottom: 22px; translate: -50% 0; color: #ffc53d; }
+.ontdekkaart { background: var(--vlak); border-radius: 22px; overflow: hidden; box-shadow: 0 8px 24px var(--schaduw); display: flex; flex-direction: column; }
+.hoesvlak { position: relative; aspect-ratio: 1; display: grid; place-items: center; flex: none; }
+.hoesvlak img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.hoestekst { white-space: pre-line; text-align: center; padding: 24px; font-family: var(--kop); font-weight: 800; font-size: 24px; color: #fff; text-shadow: 0 1px 8px rgba(0, 0, 0, .35); }
 .prijs { position: absolute; left: 12px; bottom: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(0, 0, 0, .7); color: #fff; font-weight: 700; font-size: 15px; }
-.ontdekkaart .info, .speelt .info { display: grid; gap: 3px; padding: 12px 16px 12px; }
+.gedraaid { position: absolute; right: 12px; top: 12px; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, .65); color: #fff; }
+.gedraaid svg { width: 20px; height: 20px; }
+.gedraaid.houden { background: var(--accent); }
+.ontdekkaart .info, .speelt .info { display: grid; gap: 3px; padding: 12px 16px 14px; }
+.ontdekkaart .info { flex: 1; align-content: start; }
 .ontdekkaart .titel, .speelt .titel { font-family: var(--kop); font-size: 21px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ontdekkaart .wie, .speelt .wie { color: var(--zacht); }
+.ontdekkaart .wie, .speelt .wie { color: var(--zacht); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ontdekkaart .reden { color: var(--accent); font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ontdekkaart .labels { display: flex; flex-wrap: wrap; gap: 5px; }
+.ontdekkaart .labels { display: flex; flex-wrap: wrap; gap: 5px; max-height: 22px; overflow: hidden; }
 .ontdekkaart .labels span { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--zacht) 14%, transparent); color: var(--zacht); }
-.plek { justify-self: start; display: inline-flex; align-items: center; gap: 6px; margin-top: 4px; padding: 4px 0; border: 0; background: none; color: var(--ink); font-size: 14px; cursor: pointer; }
+.plek { justify-self: start; display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; padding: 4px 0; border: 0; background: none; color: var(--ink); font-size: 14px; cursor: pointer; }
 .plek svg { width: 18px; height: 18px; color: var(--accent); }
-.veegknoppen { display: flex; align-items: center; justify-content: center; gap: 22px; }
-.veegknoppen .rond { width: 60px; height: 60px; box-shadow: 0 4px 14px var(--schaduw); }
-.veegknoppen .rond svg { width: 26px; height: 26px; }
-.veegknoppen .nee { color: #e5484d; }
-.veegknoppen .later { width: 48px; height: 48px; color: #d99a00; }
-.veegknoppen .later svg { width: 20px; height: 20px; }
-.veegknoppen .ja { width: 72px; height: 72px; background: var(--accent); color: #fff; border-color: var(--accent); }
-.veegknoppen .ja svg { width: 32px; height: 32px; margin-left: 3px; }
-.kratleeg .knop { margin-top: 8px; }
+.kaartknoppen { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.kaartknoppen .knop.hoofd { flex: 1; display: inline-flex; justify-content: center; align-items: center; gap: 6px; }
+.kaartknoppen .knop.hoofd svg { width: 20px; height: 20px; }
+.kaartknoppen .knop.hoofd:disabled { opacity: 0.45; box-shadow: none; }
+.bewaar[aria-pressed="true"] { background: #ffc53d; border-color: #ffc53d; color: #3a2a00; }
 
-.speelt { position: relative; width: min(100%, 380px); display: grid; gap: 8px; }
-.speelt .draaitafel { width: min(78%, max(200px, calc(100dvh - 500px))); }
+.speelt { position: relative; width: min(100%, 380px); margin: 0 auto; display: grid; gap: 8px; }
 .sluitspeel { position: absolute; top: 0; right: 0; z-index: 2; }
-.draaitafel { position: relative; width: 78%; margin: 8px 0 0 4%; }
-.draaitafel .ontdekkaart.achter { transform: none; opacity: 1; position: relative; z-index: 1; border-radius: 10px; }
-.draaitafel .ontdekkaart.achter .hoesvlak { border-radius: 10px; }
+.draaitafel { position: relative; width: min(74%, max(200px, calc(100dvh - 480px))); margin: 8px 0 0 3%; }
+.hoeskaart { position: relative; z-index: 1; aspect-ratio: 1; }
+.hoeskaart .minihoes { width: 100%; height: 100%; border-radius: 10px; box-shadow: 0 8px 22px var(--schaduw); }
+.hoeskaart .minihoes span { font-size: 22px; }
 .schijf {
   position: absolute; top: 3%; left: 3%; width: 94%; aspect-ratio: 1; border-radius: 50%;
   background:
@@ -720,15 +717,8 @@ body.plaatst #plekKaart { visibility: hidden; }
 .oordeel .houden svg { color: var(--accent); }
 .oordeel .weg svg { color: #e5484d; }
 @media (max-height: 740px) {
-  .kaartstapel { width: min(100%, 380px); }
-  .ontdekkaart:not(.achter) .hoesvlak, .kaartstapel .achter .hoesvlak { aspect-ratio: auto; height: max(150px, calc(100dvh - 480px)); }
-  .ontdekkaart .hoesvlak img { object-fit: contain; }
-  .hoestekst { font-size: 20px; }
+  .carrousel .ontdekkaart .hoesvlak { aspect-ratio: auto; height: max(150px, calc(100dvh - 450px)); }
+  .carrousel .ontdekkaart .hoesvlak img { object-fit: contain; }
   .ontdekkaart .labels { display: none; }
-  .kratvoortgang { display: none; }
-  .veegknoppen .rond { width: 52px; height: 52px; }
-  .veegknoppen .later { width: 44px; height: 44px; }
-  .veegknoppen .ja { width: 62px; height: 62px; }
-  .speelt .draaitafel { width: min(70%, max(160px, calc(100dvh - 470px))); }
   .oordeel .knop { flex-direction: row; justify-content: center; padding: 8px 6px; }
 }

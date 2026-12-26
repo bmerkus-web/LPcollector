@@ -283,3 +283,50 @@ export function stijlenUitAntwoord(json, stijlen) {
   }
   return uit;
 }
+
+// ---------- Stapels van de week ----------
+
+// De week van een datum (ISO: begint op maandag), bv. "2026-W52".
+export function weekVan(nu = Date.now()) {
+  const l = new Date(nu);
+  const d = new Date(Date.UTC(l.getFullYear(), l.getMonth(), l.getDate()));
+  d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay() || 7));
+  const jaar = d.getUTCFullYear();
+  const nr = Math.ceil(((d - Date.UTC(jaar, 0, 1)) / DAG + 1) / 7);
+  return `${jaar}-W${String(nr).padStart(2, '0')}`;
+}
+
+// Een vaste reeks toevalsgetallen bij een tekst: dezelfde week geeft dezelfde stapel.
+export function zaad(tekst) {
+  let h = 1779033703 ^ tekst.length;
+  for (let i = 0; i < tekst.length; i++) h = Math.imul(h ^ tekst.charCodeAt(i), 3432918353), h = (h << 13) | (h >>> 19);
+  let a = h >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Per thema een stapel voor deze week. Een plaat ligt in één themastapel tegelijk,
+// zodat ze elkaar niet herhalen: de smalle thema's kiezen eerst. Verras me put uit alles.
+export function stapelsVanDeWeek(platen, smaak, { nu = Date.now(), aantal = 10 } = {}) {
+  const week = weekVan(nu);
+  const terug = terugkoppeling(platen, nu);
+  const gebruikt = new Set();
+  const themas = {};
+  for (const id of ['freak', 'groove', 'oldies', 'onbekend', 'trash', 'raak', 'verras']) {
+    const t = themaVan(id);
+    const rnd = zaad(`${week}|${t.id}`);
+    const krat = vulKrat(platen, t.id, smaak, { aantal, nu, rnd, terug, zonder: gebruikt });
+    // Verras me vult aan uit platen die al in een andere stapel liggen.
+    if (t.id === 'verras' && krat.length < aantal) {
+      krat.push(...vulKrat(platen, t.id, smaak, { aantal: aantal - krat.length, nu, rnd, terug, zonder: new Set(krat.map((k) => k.id)) }));
+    }
+    for (const k of krat) gebruikt.add(k.id);
+    if (krat.length) themas[t.id] = krat;
+  }
+  return { week, themas };
+}

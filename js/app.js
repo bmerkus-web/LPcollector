@@ -5,7 +5,7 @@ import { alsArtifact } from './omgeving.js';
 import { naarJpeg, voorbereidStroken, rugBeelden, grenzenInFoto } from './beeld.js';
 import { stelVoor, neemPlekken, eigenRug, verzet, opMaat, ankersVan, vastOp } from './vernieuw.js';
 import { leesRuggen, leesHoes, leesSmaak, zetKostenTeller, OPENAI_MODELLEN } from './herkenning.js';
-import { THEMAS, themaVan, vulKrat, telThemas, terugkoppeling, beoordeel, kanOntdekken, smaakVan, nieuweTelling, telBestand, maakProfiel, isLuisterBestand, stijlenUitCollectie, smaakVraag, stijlenUitAntwoord } from './ontdek.js';
+import { THEMAS, themaVan, terugkoppeling, beoordeel, smaakVan, weekVan, stapelsVanDeWeek, nieuweTelling, telBestand, maakProfiel, isLuisterBestand, stijlenUitCollectie, smaakVraag, stijlenUitAntwoord } from './ontdek.js';
 import { leesZip } from './zip.js';
 import { Discogs, naarPlaat, vindInCollectie, gewoneTekst } from './discogs.js';
 import { verwerkRuggen, verwerkOpnieuw, identificeer, kies, teSynchroniseren, plakPlaten, buurNa, neemOver, koppelExemplaar, opruimLijst } from './scan.js';
@@ -2651,15 +2651,17 @@ async function verversSpotify() {
 start();
 
 // ---------- Ontdekken ----------
-// Een krat platen uit een thema om doorheen te vegen: rechts zet je hem op, links
-// niet nu, omhoog op de stapel voor later. Na het draaien: houden, twijfel of weg.
+// Per thema een stapel van de week. Bladeren mag gewoon; opzetten, luisteren en
+// bewaren alleen als je wilt. Na het draaien: houden, twijfel of weg.
 const DAG_MS = 24 * 3600 * 1000;
 const ontdek = {
-  get thema() { return localStorage.getItem('lp.thema') ?? 'verras'; },
-  set thema(v) { localStorage.setItem('lp.thema', v); },
-  haalKrat() { try { return JSON.parse(localStorage.getItem('lp.krat')); } catch { return null; } },
-  bewaarKrat(k) { try { localStorage.setItem('lp.krat', JSON.stringify(k)); } catch { /* alleen voor nu */ } },
+  thema: null,
+  index: 0,
+  speelt: null,
+  haalStapels() { try { return JSON.parse(localStorage.getItem('lp.stapels')); } catch { return null; } },
+  bewaarStapels(s) { try { localStorage.setItem('lp.stapels', JSON.stringify(s)); } catch { /* alleen voor nu */ } },
 };
+let stapelsGeheugen = null;
 let smaakProfiel = null;
 let smaakCache = null;
 function profielNu() {
@@ -2679,102 +2681,128 @@ function smaakNu() {
   if (smaakCache?.profiel !== p) smaakCache = { profiel: p, smaak: smaakVan(p) };
   return smaakCache.smaak;
 }
-
-// De krat voor het gekozen thema; leeg of van een ander thema: een nieuwe.
-function kratNu(nieuw = false) {
-  let krat = ontdek.haalKrat();
-  if (nieuw || !krat || krat.thema !== ontdek.thema) {
-    const zonder = new Set(nieuw && krat ? krat.platen.map((k) => k.id) : []);
-    let platen = vulKrat(staat.platen, ontdek.thema, smaakNu(), { zonder });
-    if (!platen.length && zonder.size) platen = vulKrat(staat.platen, ontdek.thema, smaakNu());
-    krat = { thema: ontdek.thema, platen, i: 0, speelt: krat?.speelt ?? null };
-    ontdek.bewaarKrat(krat);
-  }
-  return krat;
+function vergeetStapels() {
+  stapelsGeheugen = null;
+  ontdek.bewaarStapels(null);
 }
 
-// De volgende plaat in de krat die nog voorbij mag komen.
-function huidigeInKrat(krat) {
-  while (krat.i < krat.platen.length) {
-    const p = staat.perId.get(krat.platen[krat.i].id);
-    if (p && kanOntdekken(p)) return { p, k: krat.platen[krat.i] };
-    krat.i++;
+// De stapels van deze week; een nieuwe week (of een nieuwe smaak) geeft nieuwe.
+function stapelsNu() {
+  let s = stapelsGeheugen ?? ontdek.haalStapels();
+  if (!s || s.week !== weekVan()) {
+    s = stapelsVanDeWeek(staat.platen, smaakNu());
+    ontdek.bewaarStapels(s);
   }
-  return null;
+  stapelsGeheugen = s;
+  return s;
 }
+
+// De platen van een stapel die er nog zijn. Wat deze week al gedraaid is, blijft liggen.
+function stapelPlaten(id) {
+  if (id === 'bewaard') {
+    return staat.platen.filter((p) => p.stapel && !p.nietGezien).sort((a, b) => b.stapel - a.stapel).map((p) => ({ p, k: {} }));
+  }
+  return (stapelsNu().themas[id] ?? []).map((k) => ({ p: staat.perId.get(k.id), k })).filter(({ p }) => p && !p.nietGezien);
+}
+const themaNaam = (id) => (id === 'bewaard' ? 'Bewaard' : themaVan(id).naam);
 
 function renderOntdek() {
-  const smaak = smaakNu();
-  const terug = terugkoppeling(staat.platen);
-  const tellen = telThemas(staat.platen, smaak, { terug });
-  if (ontdek.thema !== 'verras' && !tellen[ontdek.thema]) ontdek.thema = 'verras';
-  const themas = THEMAS.filter((t) => t.id === 'verras' || tellen[t.id]).map((t) => {
-    const b = maak('button', 'pil thema', t.naam);
-    b.setAttribute('aria-pressed', String(t.id === ontdek.thema));
-    b.append(maak('small', null, String(tellen[t.id])));
+  const doos = $('#ontdekInhoud');
+  const speelt = ontdek.speelt && staat.perId.get(ontdek.speelt);
+  if (speelt) {
+    doos.replaceChildren(speelKaart(speelt));
+    return;
+  }
+  if (ontdek.thema && stapelPlaten(ontdek.thema).length) {
+    renderThema(doos);
+    return;
+  }
+  ontdek.thema = null;
+  const s = stapelsNu();
+  const kop = maak('div', 'kopregel');
+  const titel = maak('div');
+  titel.append(maak('h1', null, 'Ontdek'), maak('p', 'sub', `Week ${Number(s.week.split('W')[1])}`));
+  const pillen = maak('div', 'ontdekpillen');
+  const weg = staat.platen.filter((p) => p.oordeel === 'weg');
+  if (weg.length) pillen.append(pilKnop('weg', weg.length, 'Weg', () => toonOntdekLijst('Weg', weg, 'oordeel')));
+  if (!profielNu()) {
+    const b = maak('button', 'pil smaakpil');
+    b.innerHTML = `${icoon('luister')}<span>Smaak</span>`;
+    b.onclick = () => $('#smaakInvoer').click();
+    pillen.append(b);
+  }
+  kop.append(titel, pillen);
+  const raster = maak('div', 'stapels');
+  const ids = [...(staat.platen.some((p) => p.stapel) ? ['bewaard'] : []), ...THEMAS.map((t) => t.id).filter((id) => s.themas[id])];
+  for (const id of ids) {
+    const platen = stapelPlaten(id);
+    if (!platen.length) continue;
+    const b = maak('button', 'stapel');
+    const fan = maak('div', 'fan');
+    for (const { p } of platen.slice(0, 3).reverse()) fan.append(minihoes(p));
+    const gedraaid = platen.filter(({ p }) => p.ontdekt && weekVan(p.ontdekt) === s.week).length;
+    b.append(fan, maak('b', null, themaNaam(id)), maak('small', null, gedraaid ? `${gedraaid} van ${platen.length} gedraaid` : `${platen.length} platen`));
     b.onclick = () => {
-      if (t.id === ontdek.thema) return;
-      ontdek.thema = t.id;
+      ontdek.thema = id;
+      ontdek.index = 0;
       geluid.tik();
       renderOntdek();
+      window.scrollTo(0, 0);
     };
-    return b;
-  });
-  $('#themas').replaceChildren(...themas);
-
-  const stapel = staat.platen.filter((p) => p.stapel && !p.eruit);
-  const weg = staat.platen.filter((p) => p.oordeel === 'weg');
-  const pillen = [];
-  if (stapel.length) pillen.push(pilKnop('stapel', stapel.length, 'Op de stapel', () => toonOntdekLijst('Op de stapel', stapel, 'stapel')));
-  if (weg.length) pillen.push(pilKnop('weg', weg.length, 'Weg', () => toonOntdekLijst('Weg', weg, 'oordeel')));
-  if (!profielNu()) {
-    const s = maak('button', 'pil smaakpil');
-    s.innerHTML = `${icoon('luister')}<span>Smaak</span>`;
-    s.onclick = (e) => { e.preventDefault(); $('#smaakInvoer').click(); };
-    pillen.push(s);
+    raster.append(b);
   }
-  $('#ontdekPillen').replaceChildren(...pillen);
-
-  const krat = kratNu();
-  const doos = $('#krat');
-  const speelt = krat.speelt && staat.perId.get(krat.speelt);
-  if (speelt) {
-    doos.replaceChildren(speelKaart(speelt, krat));
-    return;
-  }
-  const nu = huidigeInKrat(krat);
-  ontdek.bewaarKrat(krat);
-  if (!nu) {
-    const leeg = maak('div', 'leeg kratleeg');
+  if (!raster.childElementCount) {
+    const leeg = maak('div', 'leeg');
     leeg.innerHTML = icoon('plaat');
-    const b = maak('button', 'knop hoofd', 'Nieuwe krat');
-    b.onclick = () => { kratNu(true); geluid.klik(); renderOntdek(); };
-    leeg.append(b);
-    doos.replaceChildren(leeg);
-    return;
+    raster.append(leeg);
   }
-  const volgende = krat.platen.slice(krat.i + 1).map((k) => staat.perId.get(k.id)).find((p) => p && kanOntdekken(p));
-  const achter = volgende ? ontdekKaart(volgende, {}, true) : maak('div');
-  const kaart = ontdekKaart(nu.p, nu.k);
-  const voortgang = maak('div', 'kratvoortgang');
-  krat.platen.forEach((_, i) => voortgang.append(maak('span', i < krat.i ? 'gedaan' : i === krat.i ? 'nu' : '')));
-  const knoppen = maak('div', 'veegknoppen');
-  const knop = (naam, label, klasse, actie) => {
-    const b = maak('button', `rond ${klasse}`);
-    b.innerHTML = icoon(naam);
-    b.setAttribute('aria-label', label);
-    b.onclick = () => gooi(kaart, actie);
-    return b;
+  doos.replaceChildren(kop, raster);
+}
+
+function minihoes(p) {
+  const h = maak('div', 'minihoes');
+  h.style.backgroundColor = kaftKleur(p.artiest || p.id);
+  if (p.hoes || p.hoesFotoId) {
+    const img = maak('img');
+    img.alt = '';
+    img.loading = 'lazy';
+    img.onerror = () => img.remove();
+    if (p.hoes) img.src = p.hoes;
+    else fotoUrl(p.hoesFotoId).then((u) => { if (u) img.src = u; });
+    h.append(img);
+  } else {
+    h.append(maak('span', null, p.titel || p.artiest || ''));
+  }
+  return h;
+}
+
+// Eén stapel: vrij bladeren door grote kaarten.
+function renderThema(doos) {
+  const platen = stapelPlaten(ontdek.thema);
+  const kop = maak('div', 'kopregel themakop');
+  const terug = maak('button', 'rond');
+  terug.innerHTML = icoon('links');
+  terug.setAttribute('aria-label', 'Alle stapels');
+  terug.onclick = () => { ontdek.thema = null; renderOntdek(); };
+  kop.append(terug, maak('h1', null, themaNaam(ontdek.thema)));
+  const rij = maak('div', 'carrousel');
+  for (const { p, k } of platen) rij.append(ontdekKaart(p, k));
+  const stippen = maak('div', 'kratvoortgang');
+  platen.forEach(() => stippen.append(maak('span')));
+  const zetStip = () => {
+    const breedte = rij.firstElementChild?.offsetWidth || 1;
+    const i = Math.max(0, Math.min(platen.length - 1, Math.round(rij.scrollLeft / (breedte + 12))));
+    ontdek.index = i;
+    [...stippen.children].forEach((st, n) => (st.className = n === i ? 'nu' : ''));
   };
-  knoppen.append(
-    knop('sluit', 'Niet nu', 'nee', 'nee'),
-    knop('stapel', 'Op de stapel', 'later', 'later'),
-    knop('luister', 'Zet op', 'ja', 'ja'),
-  );
-  const stapelvlak = maak('div', 'kaartstapel');
-  stapelvlak.append(achter, kaart);
-  doos.replaceChildren(voortgang, stapelvlak, knoppen);
-  veegbaar(kaart, (actie) => gooi(kaart, actie, true));
+  rij.onscroll = zetStip;
+  doos.replaceChildren(kop, rij, stippen);
+  const begin = Math.min(ontdek.index, platen.length - 1);
+  requestAnimationFrame(() => {
+    const kaart = rij.children[begin];
+    if (kaart) rij.scrollLeft = kaart.offsetLeft - rij.offsetLeft - (rij.clientWidth - kaart.offsetWidth) / 2;
+    zetStip();
+  });
 }
 
 function pilKnop(naam, aantal, label, actie) {
@@ -2786,15 +2814,16 @@ function pilKnop(naam, aantal, label, actie) {
   return b;
 }
 
-// De kaart van een plaat: hoes, wie en wat, waarom, en waar hij staat.
-function ontdekKaart(p, k, achter = false) {
-  const kaart = maak('article', `ontdekkaart${achter ? ' achter' : ''}`);
+// De kaart van een plaat: hoes, wie en wat, waarom, waar hij staat, en wat je kunt doen.
+function ontdekKaart(p, k) {
+  const kaart = maak('article', 'ontdekkaart');
   const vlak = maak('div', 'hoesvlak');
   vlak.style.backgroundColor = kaftKleur(p.artiest || p.id);
   if (p.hoes || p.hoesFotoId) {
     const img = maak('img');
     img.alt = '';
     img.draggable = false;
+    img.loading = 'lazy';
     img.onerror = () => img.remove();
     if (p.hoes) img.src = p.hoes;
     else fotoUrl(p.hoesFotoId).then((u) => { if (u) img.src = u; });
@@ -2802,24 +2831,47 @@ function ontdekKaart(p, k, achter = false) {
   } else {
     vlak.append(maak('span', 'hoestekst', [p.artiest, p.titel].filter(Boolean).join('\n')));
   }
-  if (achter) {
-    kaart.append(vlak);
-    return kaart;
+  const trash = ontdek.thema && ontdek.thema !== 'bewaard' && themaVan(ontdek.thema).trash;
+  if (trash) {
+    const prijs = maak('span', 'prijs');
+    prijs.hidden = true;
+    vlak.append(prijs);
+    toonPrijs(p, prijs);
   }
-  for (const [klasse, tekst] of [['ja', 'Zet op'], ['nee', 'Niet nu'], ['later', 'Later']]) vlak.append(maak('span', `stempel ${klasse}`, tekst));
-  const prijs = maak('span', 'prijs');
-  prijs.hidden = true;
-  vlak.append(prijs);
-  toonPrijs(p, prijs);
+  if (p.ontdekt && weekVan(p.ontdekt) === stapelsNu().week) {
+    const oordeel = { houden: 'hart', twijfel: 'twijfel', weg: 'weg' }[p.oordeel] ?? 'luister';
+    const b = maak('span', `gedraaid ${p.oordeel ?? ''}`);
+    b.innerHTML = icoon(oordeel);
+    vlak.append(b);
+  }
   const info = maak('div', 'info');
   info.append(maak('b', 'titel', p.titel || p.gelezen?.titel || '?'));
   info.append(maak('span', 'wie', [p.artiest || p.gelezen?.artiest, p.jaar].filter(Boolean).join(' · ')));
   const reden = k.reden ?? beoordeel(p, smaakNu(), terugkoppeling(staat.platen)).reden;
-  if (reden && !themaVan(ontdek.thema).trash) info.append(maak('small', 'reden', reden));
+  if (reden && !trash) info.append(maak('small', 'reden', reden));
   const labels = maak('div', 'labels');
   for (const s of (p.stijlen?.length ? p.stijlen : p.genres ?? []).slice(0, 3)) labels.append(maak('span', null, s));
   if (labels.childElementCount) info.append(labels);
   info.append(plekKnop(p));
+  const knoppen = maak('div', 'kaartknoppen');
+  const zet = maak('button', 'knop hoofd');
+  zet.innerHTML = icoon('luister');
+  zet.append(maak('span', null, p.eruit ? 'Ligt op' : 'Zet op'));
+  zet.disabled = !!p.eruit;
+  zet.onclick = () => zetOp(p);
+  const bewaar = maak('button', 'rond bewaar');
+  bewaar.innerHTML = icoon('stapel');
+  bewaar.setAttribute('aria-label', 'Bewaren');
+  bewaar.setAttribute('aria-pressed', String(!!p.stapel));
+  bewaar.onclick = async () => {
+    if (p.stapel) delete p.stapel;
+    else p.stapel = Date.now();
+    bewaar.setAttribute('aria-pressed', String(!!p.stapel));
+    geluid.klik();
+    await bewaarPlaten([p]);
+  };
+  knoppen.append(zet, luisterKnop(p, { wacht: 600 }), bewaar);
+  info.append(knoppen);
   kaart.append(vlak, info);
   return kaart;
 }
@@ -2837,9 +2889,8 @@ function plekKnop(p) {
 // Bij Trash or cash: wat hij ongeveer opbrengt (laagste prijs op Discogs).
 const euro = new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 function toonPrijs(p, el) {
-  if (!themaVan(ontdek.thema).trash || !p.discogsId) return;
+  if (!p.discogsId) return;
   const zet = (pr) => {
-    if (!el.isConnected && el.parentNode == null) return;
     if (pr?.waarde == null) return;
     el.textContent = `vanaf ${pr.munt === 'EUR' ? euro.format(pr.waarde) : `${Math.round(pr.waarde)} ${pr.munt}`}`;
     el.hidden = false;
@@ -2857,88 +2908,30 @@ function toonPrijs(p, el) {
   }).catch(() => {});
 }
 
-// Slepen met de vinger: rechts, links of omhoog voorbij de drempel is een keuze.
-function veegbaar(kaart, kies) {
-  let start = null;
-  const stempels = Object.fromEntries(['ja', 'nee', 'later'].map((k) => [k, $(`.stempel.${k}`, kaart)]));
-  kaart.onpointerdown = (e) => {
-    if (e.target.closest('button')) return;
-    start = { x: e.clientX, y: e.clientY, id: e.pointerId };
-    kaart.setPointerCapture(e.pointerId);
-    kaart.style.transition = 'none';
-  };
-  kaart.onpointermove = (e) => {
-    if (!start || e.pointerId !== start.id) return;
-    const dx = e.clientX - start.x;
-    const dy = e.clientY - start.y;
-    kaart.style.transform = `translate(${dx}px, ${Math.min(dy, 40)}px) rotate(${dx / 18}deg)`;
-    stempels.ja.style.opacity = String(Math.max(0, Math.min(1, dx / 90)));
-    stempels.nee.style.opacity = String(Math.max(0, Math.min(1, -dx / 90)));
-    stempels.later.style.opacity = String(Math.abs(dx) < 60 ? Math.max(0, Math.min(1, -dy / 90)) : 0);
-  };
-  const los = (e) => {
-    if (!start || e.pointerId !== start.id) return;
-    const dx = e.clientX - start.x;
-    const dy = e.clientY - start.y;
-    start = null;
-    const keuze = dx > 90 ? 'ja' : dx < -90 ? 'nee' : dy < -90 && Math.abs(dx) < 80 ? 'later' : null;
-    if (keuze) {
-      kies(keuze);
-      return;
-    }
-    kaart.style.transition = '';
-    kaart.style.transform = '';
-    for (const s of Object.values(stempels)) s.style.opacity = '';
-  };
-  kaart.onpointerup = los;
-  kaart.onpointercancel = los;
-}
-
-// De kaart wegvliegen en de keuze verwerken.
-function gooi(kaart, actie, gesleept = false) {
-  if (kaart.dataset.weg) return;
-  kaart.dataset.weg = '1';
-  const doel = { ja: 'translate(140%, 0) rotate(18deg)', nee: 'translate(-140%, 0) rotate(-18deg)', later: 'translate(0, -130%)' }[actie];
-  if (!gesleept) $(`.stempel.${actie}`, kaart).style.opacity = '1';
-  kaart.style.transition = 'transform .28s ease-in, opacity .28s ease-in';
-  kaart.style.transform = doel;
-  kaart.style.opacity = '0';
-  const krat = kratNu();
-  const nu = huidigeInKrat(krat);
-  if (!nu) return;
-  const { p } = nu;
-  krat.i++;
-  if (actie === 'ja') {
-    geluid.goed();
-    p.ontdekt = Date.now();
-    delete p.stapel;
-    draai(p);
-    krat.speelt = p.id;
-  } else if (actie === 'nee') {
-    geluid.tik();
-    p.nietNu = Date.now();
-  } else {
-    geluid.klik();
-    p.stapel = Date.now();
-  }
-  ontdek.bewaarKrat(krat);
-  bewaarPlaten([p]).then(() => verversEruit());
-  setTimeout(() => renderOntdek(), 260);
+async function zetOp(p) {
+  geluid.goed();
+  p.ontdekt = Date.now();
+  draai(p);
+  ontdek.speelt = p.id;
+  renderOntdek();
+  window.scrollTo(0, 0);
+  await bewaarPlaten([p]);
+  verversEruit();
 }
 
 // Op de draaitafel: de plaat glijdt uit de hoes. Na het luisteren: het oordeel.
-function speelKaart(p, krat) {
+function speelKaart(p) {
   const doos = maak('div', 'speelt');
   const draaitafel = maak('div', 'draaitafel');
   const schijf = maak('div', 'schijf');
   schijf.style.setProperty('--label', kaftKleur(p.artiest || p.id));
-  const hoes = ontdekKaart(p, {}, true);
+  const hoes = maak('div', 'hoeskaart');
+  hoes.append(minihoes(p));
   draaitafel.append(schijf, hoes);
   const info = maak('div', 'info');
   info.append(maak('b', 'titel', p.titel || '?'), maak('span', 'wie', [p.artiest, p.jaar].filter(Boolean).join(' · ')), plekKnop(p));
   const klaar = () => {
-    krat.speelt = null;
-    ontdek.bewaarKrat(krat);
+    ontdek.speelt = null;
     renderOntdek();
   };
   const sluit = maak('button', 'rond sluitspeel');
@@ -2970,13 +2963,13 @@ function oordeelRij(p, daarna) {
   return rij;
 }
 
-// De stapel of de platen die weg mogen, met een knop om ze eraf te halen.
+// De platen die weg mogen, met een knop om ze toch te houden.
 function toonOntdekLijst(titel, platen, veld) {
   const lijst = lijstVan(platen, {
     knop: (p) => {
       const b = maak('button', 'rond terugknop');
-      b.innerHTML = icoon(veld === 'stapel' ? 'sluit' : 'terug');
-      b.setAttribute('aria-label', veld === 'stapel' ? 'Van de stapel' : 'Toch houden');
+      b.innerHTML = icoon('terug');
+      b.setAttribute('aria-label', 'Toch houden');
       b.onclick = async (e) => {
         e.stopPropagation();
         delete p[veld];
@@ -3008,7 +3001,7 @@ async function leesSpotifyData(bestanden) {
     profiel.bron = 'collectie';
     bewaarProfiel(profiel);
     geluid.goed();
-    ontdek.bewaarKrat(null);
+    vergeetStapels();
     renderSmaakKaart();
     await bepaalSmaak();
   } catch (fout) {
@@ -3032,7 +3025,7 @@ async function bepaalSmaak() {
     const stijlen = stijlenUitAntwoord(json, vraagData.stijlen);
     if (!Object.keys(stijlen).length) throw new Error('Geen smaak gevonden');
     bewaarProfiel({ ...profiel, stijlen: { ...profiel.stijlen, ...stijlen }, bron: 'model', bepaald: Date.now() });
-    ontdek.bewaarKrat(null);
+    vergeetStapels();
     geluid.goed();
   } catch (fout) {
     meld(fout.message ?? String(fout));
