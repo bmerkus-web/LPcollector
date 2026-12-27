@@ -418,3 +418,35 @@ export async function leesSmaak(sleutels, vraagData, niveau = 'gebalanceerd') {
   if (alsArtifact()) return vraagViaArtifact([], tekst, SMAAK_SCHEMA);
   return vraag(sleutels, [{ tekst }], SMAAK_SCHEMA, niveau, 'smaak');
 }
+
+// ---------- Nummers voor de playlist ----------
+export const NUMMERS_SCHEMA = {
+  type: 'object',
+  properties: {
+    albums: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { id: { type: 'string' }, nummers: { type: 'array', items: { type: 'string' } } },
+        required: ['id', 'nummers'],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ['albums'],
+  additionalProperties: false,
+};
+
+export function nummersPrompt(albums, smaak) {
+  return `Make a playlist from someone's own record collection: one song per album. Their taste (most played artists on Spotify): ${smaak.join(', ')}.
+
+For each album below, rank up to five of its tracks, best first: the songs that are the strongest and best known, and that suit this listener. Skip intros, interludes and short fragments. Use the track names exactly as given and return each album with its id.
+
+${albums.map((a) => `id ${a.id}: ${a.album}\n${a.nummers.map((n) => `- ${n}`).join('\n')}`).join('\n\n')}`;
+}
+
+export async function leesNummers(sleutels, albums, smaak, niveau = 'gebalanceerd') {
+  const tekst = nummersPrompt(albums, smaak);
+  if (alsArtifact()) return vraagViaArtifact([], tekst, NUMMERS_SCHEMA);
+  return vraag(sleutels, [{ tekst }], NUMMERS_SCHEMA, niveau, 'smaak');
+}

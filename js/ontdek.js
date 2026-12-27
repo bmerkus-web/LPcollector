@@ -27,7 +27,7 @@ export function telBestand(telling, naam, json) {
   if (/Streaming_History_Audio/i.test(naam)) {
     telling.uitgebreid = true;
     for (const r of json) {
-      if (r.master_metadata_album_artist_name) telRij(telling, r.master_metadata_album_artist_name, r.master_metadata_album_album_name, r.ms_played, r.ts);
+      if (r.master_metadata_album_artist_name) telRij(telling, r.master_metadata_album_artist_name, r.master_metadata_album_album_name, r.ms_played, r.ts, r.spotify_track_uri, r.master_metadata_track_name);
     }
   } else {
     for (const r of json) if (r.artistName) telling.kort.push(r);
@@ -36,7 +36,7 @@ export function telBestand(telling, naam, json) {
 
 const albumSleutel = (artiest, album) => `${normArtiest(artiest)}|${normTitel(album)}`;
 
-function telRij(telling, artiest, album, ms, ts) {
+function telRij(telling, artiest, album, ms, ts, uri = null, nummer = '') {
   // Korter dan een halve minuut: overgeslagen, zegt niets.
   if (!(ms >= 30000)) return;
   const sleutel = normArtiest(artiest);
@@ -51,6 +51,16 @@ function telRij(telling, artiest, album, ms, ts) {
   if (album) {
     const k = albumSleutel(artiest, album);
     telling.albums.set(k, (telling.albums.get(k) ?? 0) + ms);
+    // Per album ook de nummers: welk nummer je het vaakst draaide.
+    const id = String(uri ?? '').split(':')[2];
+    if (id) {
+      telling.nummers ??= new Map();
+      const lijst = telling.nummers.get(k) ?? new Map();
+      const n = lijst.get(id) ?? { naam: nummer, ms: 0 };
+      n.ms += ms;
+      lijst.set(id, n);
+      telling.nummers.set(k, lijst);
+    }
   }
 }
 
@@ -76,7 +86,14 @@ export function maakProfiel(telling, nu = Date.now()) {
     .sort((p, q) => q[1] - p[1])
     .slice(0, 4000)
     .map(([k, ms]) => [k, rond(ms / UUR)]);
-  return { versie: 1, gemaakt: nu, uren: Math.round(totaal / UUR), artiesten: artiesten.slice(0, 4000), albums, stijlen: {}, bron: '' };
+  // De drie meest gedraaide nummers van de albums die je echt luisterde.
+  const nummers = {};
+  for (const [k] of albums) {
+    const lijst = telling.nummers?.get(k);
+    if (!lijst) continue;
+    nummers[k] = [...lijst].sort((p, q) => q[1].ms - p[1].ms).slice(0, 3).map(([id, n]) => [id, n.naam, Math.round(n.ms / 60000)]);
+  }
+  return { versie: 2, gemaakt: nu, uren: Math.round(totaal / UUR), artiesten: artiesten.slice(0, 4000), albums, nummers, stijlen: {}, bron: '' };
 }
 
 // ---------- Smaak ----------
@@ -97,7 +114,7 @@ export function smaakVan(profiel) {
     if (kern.length >= 3 && !(kernen.get(kern)?.score >= score)) kernen.set(kern, a);
   }
   const stijlen = new Map(Object.entries(profiel.stijlen ?? {}));
-  return { artiesten, kernen, albums: new Map(profiel.albums ?? []), stijlen, uren: profiel.uren, bron: profiel.bron };
+  return { artiesten, kernen, albums: new Map(profiel.albums ?? []), nummers: profiel.nummers ?? {}, stijlen, uren: profiel.uren, bron: profiel.bron };
 }
 
 export function artiestIn(smaak, naam) {

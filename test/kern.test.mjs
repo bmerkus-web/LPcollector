@@ -1081,7 +1081,7 @@ test('Spotify: redirect op de site is precies het adres uit het dashboard', () =
   assert.equal(u.searchParams.get('client_id'), sp.CLIENT_ID);
   assert.equal(u.searchParams.get('code_challenge_method'), 'S256');
   assert.equal(u.searchParams.get('redirect_uri'), sp.REDIRECT_SITE);
-  assert.equal(u.searchParams.get('scope'), 'user-read-private');
+  assert.equal(u.searchParams.get('scope'), 'user-read-private playlist-modify-private');
 });
 
 test('Spotify: titels vergelijken zonder remaster, deluxe of jaartal', () => {

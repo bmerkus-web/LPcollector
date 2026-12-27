@@ -722,3 +722,16 @@ body.plaatst #plekKaart { visibility: hidden; }
   .ontdekkaart .labels { display: none; }
   .oordeel .knop { flex-direction: row; justify-content: center; padding: 8px 6px; }
 }
+
+/* Playlist van de week */
+.playlistbalk { display: flex; align-items: center; gap: 10px; margin: -4px 0 18px; }
+.playlistknop {
+  flex: 1; display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 12px; align-items: center;
+  padding: 10px 16px; border: 0; border-radius: 16px; background: #1db954; color: #fff; text-align: left; text-decoration: none; cursor: pointer;
+  box-shadow: 0 6px 16px color-mix(in srgb, #1db954 30%, transparent); font: inherit;
+}
+.playlistknop svg { grid-row: span 2; width: 30px; height: 30px; padding: 6px; border-radius: 50%; background: rgba(0, 0, 0, .18); }
+.playlistknop b { font-size: 16px; }
+.playlistknop small { opacity: .85; }
+.playlistknop.bezig { opacity: .75; }
+.playlistbalk .rond { width: 52px; height: 52px; flex: none; }
