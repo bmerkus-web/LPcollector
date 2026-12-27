@@ -1,7 +1,7 @@
 // De interface: collectie, platenkast, een vak met fotostrook en platenbak, favorieten, instellingen.
 import * as db from './db.js';
 import { kiesOpslag, bewaarFoto, haalFoto, vraagBlijvendeOpslag } from './opslag.js';
-import { alsArtifact } from './omgeving.js';
+import { alsArtifact, startScherm, naHetLaden } from './omgeving.js';
 import { naarJpeg, voorbereidStroken, rugBeelden, grenzenInFoto } from './beeld.js';
 import { stelVoor, neemPlekken, eigenRug, verzet, opMaat, ankersVan, vastOp } from './vernieuw.js';
 import { leesRuggen, leesHoes, leesSmaak, leesNummers, zetKostenTeller, OPENAI_MODELLEN } from './herkenning.js';
@@ -2978,10 +2978,14 @@ function start() {
   verversSyncTeller();
   verversDiscogsKnop();
   verversSpotify();
-  if (!opslag.claude && !opslag.openai && !alsArtifact()) toonScherm('instellingen');
-  else toonScherm('kast');
+  const begin = { sleutel: !!(opslag.claude || opslag.openai), artifact: alsArtifact() };
+  toonScherm(startScherm(begin));
   spotifyTerug();
-  laadPlaten();
+  laadPlaten().then(() => {
+    if (!staat.geladen) return;
+    const naar = naHetLaden({ ...begin, aantal: staat.platen.length, scherm: document.querySelector('.scherm.actief')?.id });
+    if (naar) toonScherm(naar);
+  });
 
   if (!alsArtifact() && 'serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});

@@ -1694,3 +1694,14 @@ test('Inzoomen: rond je vingers, niet voorbij de randen, en dubbeltik heen en te
   assert.deepEqual(dubbeltik({ s: 1, x: 0, y: 0 }, [0, 0], maat), { s: 2.5, x: 0, y: 0 });
   assert.deepEqual(dubbeltik(z, [0, 0], maat), { s: 1, x: 0, y: 0 });
 });
+
+test('Openen: zonder AI-sleutel op de collectie, en alleen zonder platen naar instellingen', async () => {
+  const { startScherm, naHetLaden } = await import('../js/omgeving.js');
+  assert.equal(startScherm({ sleutel: true, artifact: false }), 'kast');
+  assert.equal(startScherm({ sleutel: false, artifact: true }), 'kast');
+  assert.equal(startScherm({ sleutel: false, artifact: false }), 'collectie');
+  assert.equal(naHetLaden({ sleutel: false, artifact: false, aantal: 0, scherm: 'collectie' }), 'instellingen');
+  assert.equal(naHetLaden({ sleutel: false, artifact: false, aantal: 120, scherm: 'collectie' }), null);
+  assert.equal(naHetLaden({ sleutel: false, artifact: false, aantal: 0, scherm: 'ontdek' }), null);
+  assert.equal(naHetLaden({ sleutel: true, artifact: false, aantal: 0, scherm: 'kast' }), null);
+});

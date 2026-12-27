@@ -13,3 +13,15 @@ export async function capaciteit(naam) {
     return null;
   }
 }
+
+// Waar de app opent. Zonder AI-sleutel kan je niet scannen, maar wel bladeren:
+// dan de collectie (bijvoorbeeld na het importeren van een bestand).
+export function startScherm({ sleutel, artifact }) {
+  return sleutel || artifact ? 'kast' : 'collectie';
+}
+
+// Na het laden: zonder sleutel en zonder platen eerst naar de instellingen om te
+// beginnen, maar alleen als je nog op het startscherm staat.
+export function naHetLaden({ sleutel, artifact, aantal, scherm }) {
+  return !sleutel && !artifact && aantal === 0 && scherm === 'collectie' ? 'instellingen' : null;
+}
