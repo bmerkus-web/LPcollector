@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { kiesNummer, platenVanDeWeek, voorkeurUitAntwoord, eigenNummers, beschrijving } from '../js/playlist.js';
-import { nieuweTelling, telBestand, maakProfiel, smaakVan } from '../js/ontdek.js';
+import { kiesNummer, platenVanDeWeek, voorkeurUitAntwoord, beschrijving } from '../js/playlist.js';
 
 const album = [
   { id: 'a', naam: 'Intro', ms: 40000 },
@@ -10,8 +9,8 @@ const album = [
   { id: 'd', naam: 'Observation Is No Crime - Remastered', ms: 500000 },
 ];
 
-test('Nummer kiezen: eerst wat je zelf draaide, dan het model, dan het album; verversen geeft een ander', () => {
-  assert.equal(kiesNummer(album, { eigen: [['c', 'Mr. Follow Follow', 30]], voorkeur: ['Zombie'] }).id, 'c');
+test('Nummer kiezen: de keuze van het model, dan het album; verversen geeft een ander', () => {
+  assert.equal(kiesNummer(album, { eigen: [['c', 'Mr. Follow Follow', 30]], voorkeur: ['Zombie'] }).id, 'b');
   assert.equal(kiesNummer(album, { voorkeur: ['Zombie'] }).waarom, 'model');
   assert.equal(kiesNummer(album, { voorkeur: ['Observation Is No Crime'] }).id, 'd');
   assert.equal(kiesNummer(album, {}).id, 'b');
@@ -35,14 +34,9 @@ test('Platen van de week op volgorde van de stapels, elke plaat één keer', () 
   assert.match(beschrijving('2026-W52', 4), /week 52: 4 platen/);
 });
 
-test('Antwoord van het model: alleen bestaande nummers; eigen nummers uit de geschiedenis', () => {
+test('Antwoord van het model: alleen bestaande nummers', () => {
   const uit = voorkeurUitAntwoord({ albums: [{ id: 'p1', nummers: ['Verzonnen', 'zombie', 'Intro'] }, { id: 'x', nummers: ['Zombie'] }] }, [{ id: 'p1', nummers: album }]);
   assert.deepEqual(uit, { p1: ['zombie', 'Intro'] });
-  const t = nieuweTelling();
-  const rij = (nummer, uri, min) => ({ master_metadata_album_artist_name: 'Fela Kuti', master_metadata_album_album_name: 'Zombie', master_metadata_track_name: nummer, spotify_track_uri: `spotify:track:${uri}`, ms_played: min * 60000, ts: '2026-01-01T10:00:00Z' });
-  telBestand(t, 'Streaming_History_Audio_2026.json', [rij('Zombie', 'b', 20), rij('Mr. Follow Follow', 'c', 35), rij('Zombie', 'b', 10)]);
-  const s = smaakVan(maakProfiel(t));
-  assert.deepEqual(eigenNummers(s, { artiest: 'Fela Kuti', titel: 'Zombie' }), [['c', 'Mr. Follow Follow', 35], ['b', 'Zombie', 30]]);
 });
 
 test('Spotify: playlist maken en vullen, met het oude adres als terugval', async () => {

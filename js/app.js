@@ -5,7 +5,7 @@ import { alsArtifact } from './omgeving.js';
 import { naarJpeg, voorbereidStroken, rugBeelden, grenzenInFoto } from './beeld.js';
 import { stelVoor, neemPlekken, eigenRug, verzet, opMaat, ankersVan, vastOp } from './vernieuw.js';
 import { leesRuggen, leesHoes, leesSmaak, leesNummers, zetKostenTeller, OPENAI_MODELLEN } from './herkenning.js';
-import { PLAYLIST_NAAM, platenVanDeWeek, kiesNummer, eigenNummers, nummerVraag, voorkeurUitAntwoord, beschrijving } from './playlist.js';
+import { PLAYLIST_NAAM, platenVanDeWeek, kiesNummer, nummerVraag, voorkeurUitAntwoord, beschrijving } from './playlist.js';
 import { THEMAS, themaVan, terugkoppeling, beoordeel, smaakVan, weekVan, stapelsVanDeWeek, nieuweTelling, telBestand, maakProfiel, isLuisterBestand, stijlenUitCollectie, smaakVraag, stijlenUitAntwoord } from './ontdek.js';
 import { leesZip } from './zip.js';
 import { Discogs, naarPlaat, vindInCollectie, gewoneTekst } from './discogs.js';
@@ -3125,9 +3125,8 @@ async function maakWeekPlaylist(ververs = false) {
       if (nummers.length) lijst.push({ id: p.id, p, nummers });
     }
     if (!lijst.length) throw new Error('Geen platen van deze week op Spotify gevonden');
-    // Eén vraag aan het model voor de platen waarvan je zelf nog niets draaide.
-    const smaak = smaakNu();
-    const vragen = lijst.filter((x) => !pl.voorkeur[x.id] && !eigenNummers(smaak, x.p).length && x.nummers.length > 1);
+    // Eén vraag aan het model: per plaat de nummers op volgorde.
+    const vragen = lijst.filter((x) => !pl.voorkeur[x.id] && x.nummers.length > 1);
     if (vragen.length && (opslag.claude || opslag.openai)) {
       zetPlaylistStand('Nummers kiezen…');
       try {
@@ -3145,7 +3144,7 @@ async function maakWeekPlaylist(ververs = false) {
         gekozen.push(huidig);
         continue;
       }
-      const k = kiesNummer(x.nummers, { eigen: eigenNummers(smaak, x.p), voorkeur: pl.voorkeur[x.id] ?? [], gehad });
+      const k = kiesNummer(x.nummers, { voorkeur: pl.voorkeur[x.id] ?? [], gehad });
       pl.keuzes[x.id] = k.opnieuw ? [k.id] : [...gehad, k.id];
       gekozen.push(k.id);
     }

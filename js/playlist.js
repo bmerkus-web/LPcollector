@@ -1,6 +1,6 @@
 // De playlist van de week: van elke plaat uit de stapels één nummer op Spotify.
 // Verversen geeft van elke plaat een ander nummer, tot ze allemaal geweest zijn.
-import { normArtiest, normTitel } from './spotify.js';
+import { normTitel } from './spotify.js';
 import { THEMAS } from './ontdek.js';
 
 export const PLAYLIST_NAAM = 'Uit de Groef';
@@ -24,18 +24,16 @@ const KORT = 75 * 1000;
 const RUIS = /\b(intro|outro|interlude|reprise|skit|untitled)\b/i;
 
 // Het nummer voor deze plaat. nummers: de tracklist op Spotify, elk met id, naam en ms.
-// eigen: wat je zelf draaide ([id, naam, minuten]); voorkeur: namen op volgorde
-// van het model; gehad: ids die al eens in de playlist stonden.
+// voorkeur: namen op volgorde van het model; gehad: ids die al eens in de playlist
+// stonden. Wat je zelf al vaak draaide telt bewust niet: het gaat om iets nieuws.
 // Geeft { id, naam, waarom } en of de ronde opnieuw begon, of null.
-export function kiesNummer(nummers, { eigen = [], voorkeur = [], gehad = [] } = {}) {
+export function kiesNummer(nummers, { voorkeur = [], gehad = [] } = {}) {
   if (!nummers?.length) return null;
   const opNaam = new Map(nummers.map((n) => [normTitel(n.naam), n]));
-  const opId = new Map(nummers.map((n) => [n.id, n]));
   const volgorde = [];
   const voeg = (n, waarom) => {
     if (n && !volgorde.some((v) => v.n.id === n.id)) volgorde.push({ n, waarom });
   };
-  for (const [id, naam] of eigen) voeg(opId.get(id) ?? opNaam.get(normTitel(naam)), 'eigen');
   for (const naam of voorkeur) voeg(opNaam.get(normTitel(naam)), 'model');
   const rest = nummers.filter((n) => !(n.ms < KORT) && !RUIS.test(n.naam));
   for (const n of rest) voeg(n, 'album');
@@ -46,8 +44,6 @@ export function kiesNummer(nummers, { eigen = [], voorkeur = [], gehad = [] } = 
   return { id: volgorde[0].n.id, naam: volgorde[0].n.naam, waarom: volgorde[0].waarom, opnieuw: true };
 }
 
-// Wat je zelf van dit album draaide, uit het smaakprofiel.
-export const eigenNummers = (smaak, p) => smaak?.nummers?.[`${normArtiest(p.artiest)}|${normTitel(p.titel)}`] ?? [];
 
 // Wat er aan het model gaat: per plaat de tracklist.
 export function nummerVraag(lijst) {
