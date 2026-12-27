@@ -171,15 +171,13 @@ main { max-width: 860px; margin: 0 auto; padding: 0 16px calc(var(--tabs) + 24px
 .badge.twijfel::before { background: var(--twijfel); }
 .badge.bezig::before { background: var(--bezig); }
 .hart {
-  position: absolute; z-index: 2; width: 36px; height: 36px; border-radius: 50%; border: 0; cursor: pointer;
+  position: relative; width: 36px; height: 36px; border-radius: 50%; border: 0; cursor: pointer;
   display: grid; place-items: center; background: rgba(255, 255, 255, 0.92); color: #3a332c;
 }
-.hoeskaart .hart { top: 6px; right: 6px; }
 .hart svg { width: 19px; height: 19px; }
 .hart.aan { color: var(--accent); }
 .hart.aan svg { animation: klop 0.35s ease-out; }
 @keyframes klop { 50% { transform: scale(1.3); } }
-.vakchip { position: absolute; z-index: 2; right: 8px; bottom: 8px; padding: 1px 7px; border-radius: 6px; font-size: 12px; font-weight: 800; background: rgba(20, 16, 12, 0.72); color: #fff; }
 
 .lijst { list-style: none; margin: 0; padding: 0; background: var(--vlak); border-radius: 16px; overflow: hidden; box-shadow: 0 4px 14px var(--schaduw); }
 .lijst:empty { display: none; }
@@ -390,13 +388,11 @@ main:has(#vak.actief) { padding-bottom: calc(var(--tabs) + 10px); }
   background: var(--vlak); border-radius: 18px; box-shadow: 0 1px 4px color-mix(in srgb, var(--schaduw) 60%, transparent);
 }
 .plekkaart .boven { display: flex; align-items: center; gap: 8px; color: var(--zacht); font-size: 13px; font-weight: 600; }
-.plekkaart .hoofd { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
-.plekkaart .hoofd > div { flex: 1; }
+.plekkaart .hoofd { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; margin-top: 4px; }
+.plekkaart .hoofd h3 { grid-column: 1 / -1; }
+.plekkaart .hoofd .sterren.klein { margin: 0 -4px 0 0; }
 .plekkaart h3 { font-family: var(--kop); font-size: 21px; font-weight: 800; margin: 0; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .plekkaart .wie { color: var(--zacht); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.plekkaart .hart { position: static; background: var(--vlak2); color: var(--ink); width: 42px; height: 42px; }
-.plekkaart .hart.aan { color: var(--accent); }
-.plekkaart .meer { width: 42px; height: 42px; border: 0; background: var(--vlak2); }
 .bewerklijst { display: grid; gap: 8px; margin-top: 12px; }
 .bewerkknop {
   display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 8px 12px; cursor: pointer; text-align: left;
@@ -617,8 +613,6 @@ body.plaatst #plekKaart { visibility: hidden; }
 .rond.digitaal { background: #1db954; border-color: #1db954; color: #fff; text-decoration: none; }
 .rond.digitaal.elders { background: var(--vlak2); border-color: var(--rand); color: var(--zacht); }
 .plekkaart .acties .digitaal { width: 40px; height: 40px; }
-.luister { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
-.luister .rond { width: 44px; height: 44px; }
 .nummers li { align-items: center; }
 .speelnummer { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; flex: none; background: color-mix(in srgb, #1db954 16%, transparent); color: #1db954; }
 .speelnummer svg { width: 14px; height: 14px; }
@@ -678,11 +672,10 @@ body.plaatst #plekKaart { visibility: hidden; }
 .prijs { position: absolute; left: 12px; bottom: 12px; padding: 4px 10px; border-radius: 999px; background: rgba(0, 0, 0, .7); color: #fff; font-weight: 700; font-size: 15px; }
 .gedraaid { position: absolute; right: 12px; top: 12px; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, .65); color: #fff; }
 .gedraaid svg { width: 20px; height: 20px; }
-.gedraaid.houden { background: var(--accent); }
-.ontdekkaart .info, .speelt .info { display: grid; gap: 3px; padding: 12px 16px 14px; }
+.ontdekkaart .info { display: grid; gap: 3px; padding: 12px 16px 14px; }
 .ontdekkaart .info { flex: 1; align-content: start; }
-.ontdekkaart .titel, .speelt .titel { font-family: var(--kop); font-size: 21px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ontdekkaart .wie, .speelt .wie { color: var(--zacht); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ontdekkaart .titel { font-family: var(--kop); font-size: 21px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ontdekkaart .wie { color: var(--zacht); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ontdekkaart .reden { color: var(--accent); font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ontdekkaart .labels { display: flex; flex-wrap: wrap; gap: 5px; max-height: 22px; overflow: hidden; }
 .ontdekkaart .labels span { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--zacht) 14%, transparent); color: var(--zacht); }
@@ -691,36 +684,11 @@ body.plaatst #plekKaart { visibility: hidden; }
 .kaartknoppen { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .kaartknoppen .knop.hoofd { flex: 1; display: inline-flex; justify-content: center; align-items: center; gap: 6px; }
 .kaartknoppen .knop.hoofd svg { width: 20px; height: 20px; }
-.kaartknoppen .knop.hoofd:disabled { opacity: 0.45; box-shadow: none; }
-.bewaar[aria-pressed="true"] { background: #ffc53d; border-color: #ffc53d; color: #3a2a00; }
 
-.speelt { position: relative; width: min(100%, 380px); margin: 0 auto; display: grid; gap: 8px; }
-.sluitspeel { position: absolute; top: 0; right: 0; z-index: 2; }
-.draaitafel { position: relative; width: min(74%, max(200px, calc(100dvh - 480px))); margin: 8px 0 0 3%; }
-.hoeskaart { position: relative; z-index: 1; aspect-ratio: 1; }
-.hoeskaart .minihoes { width: 100%; height: 100%; border-radius: 10px; box-shadow: 0 8px 22px var(--schaduw); }
-.hoeskaart .minihoes span { font-size: 22px; }
-.schijf {
-  position: absolute; top: 3%; left: 3%; width: 94%; aspect-ratio: 1; border-radius: 50%;
-  background:
-    radial-gradient(circle, #111 0 3%, var(--label) 3.5% 17%, #151515 17.5% 19%, transparent 19.5%),
-    repeating-radial-gradient(circle, #1b1b1b 0 1.2px, #232323 1.6px 2.6px);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, .4);
-  animation: uitDeHoes .9s cubic-bezier(.2, .8, .2, 1) forwards, draai 1.8s linear infinite;
-}
-@keyframes uitDeHoes { from { translate: 0 0; } to { translate: 30% 0; } }
-@keyframes draai { to { rotate: 360deg; } }
-@media (prefers-reduced-motion: reduce) { .schijf { animation: uitDeHoes .01s forwards; } }
-.oordeel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.oordeel .knop { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; }
-.oordeel .knop svg { width: 24px; height: 24px; }
-.oordeel .houden svg { color: var(--accent); }
-.oordeel .weg svg { color: #e5484d; }
 @media (max-height: 740px) {
   .carrousel .ontdekkaart .hoesvlak { aspect-ratio: auto; height: max(150px, calc(100dvh - 450px)); }
   .carrousel .ontdekkaart .hoesvlak img { object-fit: contain; }
   .ontdekkaart .labels { display: none; }
-  .oordeel .knop { flex-direction: row; justify-content: center; padding: 8px 6px; }
 }
 
 /* Playlist van de week */
@@ -754,3 +722,69 @@ body.plaatst #plekKaart { visibility: hidden; }
 .plek span { text-align: left; }
 .pasplaat .plek { max-width: 100%; }
 .pasplaat .plek span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Markeren: sterren, favoriet en weg, overal hetzelfde */
+.markeer { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.markeer .scheid { width: 1px; height: 26px; background: var(--rand); margin: 0 4px; }
+.markeer .hart { width: 42px; height: 42px; background: var(--vlak2); color: var(--ink); }
+.markeer .hart.aan { color: var(--accent); }
+.wegknop {
+  display: inline-flex; align-items: center; gap: 5px; height: 42px; padding: 0 14px; border-radius: 999px; cursor: pointer;
+  border: 0; background: var(--vlak2); color: var(--zacht); font: inherit; font-size: 14px; font-weight: 700;
+}
+.wegknop svg { width: 18px; height: 18px; }
+.wegknop.aan { background: var(--ink); color: var(--bg); }
+.sterren.klein { gap: 0; margin: 2px 0 0 -6px; }
+.sterren.klein .ster { width: 30px; height: 30px; font-size: 21px; }
+.favstip { color: var(--accent); }
+.wegstip { padding: 0 7px; border-radius: 999px; background: var(--ink); color: var(--bg); font-size: 11px; }
+
+/* Plaatblad: hoofdactie, Spotify en meer, onder de kop */
+.bladacties { display: flex; align-items: center; gap: 8px; margin: 14px 0 2px; }
+.bladacties .meer { margin-left: auto; border: 0; background: var(--vlak2); }
+.schuifrij { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.schuifrij .knop { justify-content: center; font-size: 14px; }
+.schuifrij .knop svg { width: 18px; height: 18px; }
+.sterblad { display: grid; gap: 14px; }
+.sterkop { display: flex; align-items: center; gap: 12px; }
+.sterkop .minihoes { width: 64px; height: 64px; border-radius: 8px; flex: none; }
+.sterkop .minihoes span { font-size: 10px; padding: 4px; }
+.sterkop .wie { color: var(--zacht); }
+
+/* Hoezen: alleen wat afwijkt */
+.favbadge { position: absolute; z-index: 2; top: 7px; right: 7px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: rgba(20, 16, 12, .55); color: #fff; }
+.favbadge svg { width: 14px; height: 14px; }
+.wegband { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; padding: 2px; text-align: center; font-size: 12px; font-weight: 800; background: rgba(20, 16, 12, .78); color: #fff; }
+.hoeskaart.isweg .hoes img, .hoeskaart.isweg .hoes { filter: grayscale(.8); }
+.hoeskaart.isweg b, .hoeskaart.isweg .wie { opacity: .6; }
+
+/* Favorieten: vier lijsten */
+.lijstkop { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 14px; }
+.lijsten { overflow-x: auto; max-width: 100%; scrollbar-width: none; }
+.lijsten button { white-space: nowrap; display: inline-flex; gap: 5px; align-items: baseline; }
+.lijsten small { color: var(--zacht); font-size: 12px; }
+
+/* Ligt op: wat uit de kast is, boven de tabbalk */
+.ligtop {
+  position: fixed; z-index: 6; left: 10px; right: 10px; bottom: calc(var(--tabs) + 8px); max-width: 560px; margin: 0 auto;
+  display: flex; align-items: center; gap: 8px; padding: 7px 8px 7px 7px; border-radius: 18px;
+  background: var(--ink); color: var(--bg); box-shadow: 0 8px 24px var(--schaduw);
+}
+.ligtop .wat { flex: 1; display: flex; align-items: center; gap: 10px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; padding: 0; min-width: 0; }
+.ligtop .tekst { min-width: 0; }
+.ligtop .tekst b, .ligtop .tekst span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ligtop .tekst b { font-size: 15px; }
+.ligtop .tekst span { font-size: 13px; opacity: .75; }
+.schijfje {
+  width: 38px; height: 38px; border-radius: 50%; flex: none;
+  background: radial-gradient(circle, #111 0 6%, var(--label) 7% 30%, #161616 31% 34%, transparent 35%), repeating-radial-gradient(circle, #1b1b1b 0 1px, #2a2a2a 1.4px 2.4px);
+  animation: draai 2.2s linear infinite;
+}
+@keyframes draai { to { rotate: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .schijfje { animation: none; } }
+.ligtop .meer { flex: none; height: 34px; padding: 0 10px; border-radius: 999px; border: 0; background: color-mix(in srgb, var(--bg) 18%, transparent); color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+.ligtop .knop { min-height: 38px; padding: 6px 12px; font-size: 14px; box-shadow: none; flex: none; }
+.ligtop .knop svg { width: 18px; height: 18px; }
+body.met-ligtop main { padding-bottom: calc(var(--tabs) + 90px); }
+body[data-scherm="vak"] .ligtop, body.plaatst .ligtop { display: none; }
+body.met-ligtop #melding { bottom: calc(var(--tabs) + 76px); }
