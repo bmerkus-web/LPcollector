@@ -1659,3 +1659,17 @@ test('Artwork: alle afbeeldingen van een release, de hoofdafbeelding eerst', asy
   assert.deepEqual(artworkVan({}), []);
   assert.deepEqual(artworkVan(null), []);
 });
+
+test('Terug van Spotify: de albumlink één keer vragen, daarna sterren; niet op Spotify vraagt nooit', async () => {
+  const { naTerugkomst } = await import('../js/spotify.js');
+  const nu = 10_000_000;
+  const zocht = nu - 120_000;
+  const luisterde = nu - 120_000;
+  assert.equal(naTerugkomst({}, { zocht, luisterde, nu }), 'album');
+  assert.equal(naTerugkomst({ spotifyGevraagd: nu - 86400000 }, { zocht, luisterde, nu }), 'sterren');
+  assert.equal(naTerugkomst({ spotify: { album: null, zelf: true } }, { zocht, luisterde, nu }), 'sterren');
+  assert.equal(naTerugkomst({ spotify: { album: 'x' } }, { luisterde, nu }), 'sterren');
+  assert.equal(naTerugkomst({ spotify: { album: 'x' } }, { luisterde: nu - 10_000, nu }), null);
+  assert.equal(naTerugkomst({}, { zocht: nu - 3_600_000, luisterde: nu - 3_600_000, nu }), 'sterren');
+  assert.equal(naTerugkomst({}, { nu }), null);
+});
