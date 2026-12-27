@@ -735,3 +735,22 @@ body.plaatst #plekKaart { visibility: hidden; }
 .playlistknop small { opacity: .85; }
 .playlistknop.bezig { opacity: .75; }
 .playlistbalk .rond { width: 52px; height: 52px; flex: none; }
+
+/* Pa's plaat: de ontdekking van de week, liggend */
+.pasplaat { margin: 0 0 22px; }
+.pasplaat h2 { margin: 0 0 8px; font-family: var(--kop); font-size: 20px; }
+.pasplaat .ontdekkaart { flex-direction: row; border-radius: 18px; }
+.pasplaat .hoesvlak { width: 40%; align-self: stretch; aspect-ratio: auto; min-height: 150px; }
+.pasplaat .hoesvlak img { object-fit: cover; }
+.pasplaat .hoestekst { font-size: 16px; padding: 10px; }
+.pasplaat .info { padding: 10px 12px; min-width: 0; }
+.pasplaat .titel { font-size: 18px; }
+.pasplaat .labels { display: none; }
+.pasplaat .kaartknoppen { gap: 6px; margin-top: 6px; }
+.pasplaat .kaartknoppen .knop.hoofd { padding: 8px 10px; min-height: 0; font-size: 14px; }
+.pasplaat .kaartknoppen .rond { width: 38px; height: 38px; flex: none; }
+.pasplaat .kaartknoppen .rond svg { width: 18px; height: 18px; }
+.pasplaat .gedraaid { width: 30px; height: 30px; right: 8px; top: 8px; }
+.plek span { text-align: left; }
+.pasplaat .plek { max-width: 100%; }
+.pasplaat .plek span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

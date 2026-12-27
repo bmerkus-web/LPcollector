@@ -139,3 +139,25 @@ test('Stapels van de week: vast binnen de week, nieuw de week erna, geen plaat d
   assert.equal(new Set(alle).size, alle.length);
   assert.ok(a.themas.freak.length && a.themas.verras.length);
 });
+
+test('Pa\'s plaat: oud, nooit gedraaid, artiest onbekend, past goed; drie per stapel', async () => {
+  const { stapelsVanDeWeek, kiesPasPlaat, STAPEL_GROOTTE } = await import('../js/ontdek.js');
+  assert.equal(STAPEL_GROOTTE, 3);
+  const s = smaakVan({ artiesten: [['Tony Allen', 39, 13]], albums: [], stijlen: { Afrobeat: { w: 0.9, zoals: ['Tony Allen'] }, Schlager: { w: -0.9, zoals: [] }, Fusion: { w: 0.4, zoals: [] } } });
+  const platen = [
+    plaat('bekend', 'Tony Allen', ['Afrobeat'], { jaar: 1979 }),
+    plaat('nieuw', 'Kokoroko', ['Afrobeat'], { jaar: 2019 }),
+    plaat('gedraaid', 'Fela Kuti', ['Afrobeat'], { jaar: 1977, gedraaid: 2 }),
+    plaat('slecht', 'Heino', ['Schlager'], { jaar: 1972 }),
+    plaat('goed', 'Orchestre Poly-Rythmo', ['Afrobeat'], { jaar: 1975 }),
+    plaat('redelijk', 'Weather Report', ['Fusion'], { jaar: 1977 }),
+  ];
+  const pa = kiesPasPlaat(platen, s, { nu: NU });
+  assert.equal(pa.id, 'goed');
+  assert.match(pa.reden, /Afrobeat/);
+  const veel = Array.from({ length: 30 }, (_, i) => plaat(`f${i}`, `F${i}`, ['Fusion'], { jaar: 1970 }));
+  const w = stapelsVanDeWeek([...platen, ...veel], s, { nu: NU });
+  assert.ok(Object.values(w.themas).every((k) => k.length <= 3));
+  assert.equal(w.pa.id, 'goed');
+  assert.equal(kiesPasPlaat([plaat('x', 'Y', ['Schlager'], { jaar: 2010 })], s, { nu: NU }), null);
+});

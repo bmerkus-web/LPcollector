@@ -6,7 +6,7 @@ import { naarJpeg, voorbereidStroken, rugBeelden, grenzenInFoto } from './beeld.
 import { stelVoor, neemPlekken, eigenRug, verzet, opMaat, ankersVan, vastOp } from './vernieuw.js';
 import { leesRuggen, leesHoes, leesSmaak, leesNummers, zetKostenTeller, OPENAI_MODELLEN } from './herkenning.js';
 import { PLAYLIST_NAAM, platenVanDeWeek, kiesNummer, nummerVraag, voorkeurUitAntwoord, beschrijving } from './playlist.js';
-import { THEMAS, themaVan, terugkoppeling, beoordeel, smaakVan, weekVan, stapelsVanDeWeek, nieuweTelling, telBestand, maakProfiel, isLuisterBestand, stijlenUitCollectie, smaakVraag, stijlenUitAntwoord } from './ontdek.js';
+import { THEMAS, themaVan, terugkoppeling, beoordeel, smaakVan, weekVan, stapelsVanDeWeek, STAPEL_VERSIE, nieuweTelling, telBestand, maakProfiel, isLuisterBestand, stijlenUitCollectie, smaakVraag, stijlenUitAntwoord } from './ontdek.js';
 import { leesZip } from './zip.js';
 import { Discogs, naarPlaat, vindInCollectie, gewoneTekst } from './discogs.js';
 import { verwerkRuggen, verwerkOpnieuw, identificeer, kies, teSynchroniseren, plakPlaten, buurNa, neemOver, koppelExemplaar, opruimLijst } from './scan.js';
@@ -2695,7 +2695,7 @@ function vergeetStapels() {
 // De stapels van deze week; een nieuwe week (of een nieuwe smaak) geeft nieuwe.
 function stapelsNu() {
   let s = stapelsGeheugen ?? ontdek.haalStapels();
-  if (!s || s.week !== weekVan()) {
+  if (!s || s.week !== weekVan() || s.versie !== STAPEL_VERSIE) {
     s = stapelsVanDeWeek(staat.platen, smaakNu());
     ontdek.bewaarStapels(s);
   }
@@ -2763,7 +2763,16 @@ function renderOntdek() {
     raster.append(leeg);
   }
   const balk = playlistBalk();
-  doos.replaceChildren(...[kop, balk, raster].filter(Boolean));
+  doos.replaceChildren(...[kop, balk, pasPlaat(s), raster].filter(Boolean));
+}
+
+// Pa's plaat: de ontdekking van de week, groot bovenaan.
+function pasPlaat(s) {
+  const p = s.pa && staat.perId.get(s.pa.id);
+  if (!p || p.nietGezien) return null;
+  const doos = maak('section', 'pasplaat');
+  doos.append(maak('h2', null, "Pa's plaat"), ontdekKaart(p, s.pa));
+  return doos;
 }
 
 function minihoes(p) {

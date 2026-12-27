@@ -5,10 +5,15 @@ import { THEMAS } from './ontdek.js';
 
 export const PLAYLIST_NAAM = 'Uit de Groef';
 
-// De platen van de week in de volgorde van de stapels, elke plaat één keer.
+// De platen van de week: eerst Pa's plaat, dan de stapels op volgorde, elke plaat één keer.
 export function platenVanDeWeek(stapels) {
   const gezien = new Set();
   const uit = [];
+  // Pa's plaat opent de playlist.
+  if (stapels.pa) {
+    gezien.add(stapels.pa.id);
+    uit.push({ id: stapels.pa.id, thema: 'pa' });
+  }
   for (const t of THEMAS) {
     for (const k of stapels.themas[t.id] ?? []) {
       if (gezien.has(k.id)) continue;

@@ -31,6 +31,8 @@ test('Platen van de week op volgorde van de stapels, elke plaat één keer', () 
   const lijst = platenVanDeWeek({ themas: { verras: [{ id: '1' }, { id: '9' }], freak: [{ id: '1' }, { id: '2' }], raak: [{ id: '3' }] } });
   assert.deepEqual(lijst.map((x) => x.id), ['1', '9', '3', '2']);
   assert.equal(new Set(lijst.map((x) => x.id)).size, 4);
+  const metPa = platenVanDeWeek({ pa: { id: '2' }, themas: { verras: [{ id: '1' }], freak: [{ id: '2' }] } });
+  assert.deepEqual(metPa.map((x) => x.id), ['2', '1']);
   assert.match(beschrijving('2026-W52', 4), /week 52: 4 platen/);
 });
 
