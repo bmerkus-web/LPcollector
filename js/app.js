@@ -15,7 +15,7 @@ import { kastVan, ruimOp, naamVan, voorstelNaam, nieuwVak, hernoemVak, zonderVak
 import { zoek, facetten } from './zoeken.js';
 import { rangschik } from './match.js';
 import { telling, kaftenInVak, kaftKleur, plekOpFoto, sorteer, SORTERINGEN, draai, terugOpPlek, meestGedraaid, draaiDigitaal, aantalGedraaid } from './kaft.js';
-import { Spotify, redirectVoor, albumLink, nummerLink, zoekLink, zoekLinks, zoekElders, videosVan, koppelNummers, spotifyIdVan, DIENSTEN } from './spotify.js';
+import { Spotify, redirectVoor, albumLink, nummerLink, zoekLink, zoekLinks, zoekElders, videosVan, koppelNummers, spotifyIdVan, DIENSTEN, naTerugkomst } from './spotify.js';
 import { Bak } from './bak.js';
 import { Panorama } from './panorama.js';
 import { xOpHoogte } from './ruggen.js';
@@ -1450,7 +1450,7 @@ const kanLuisteren = (p) => p.status !== 'bezig' && !!wieWat(p).titel && !!wieWa
 const luisterZoekt = new Map();
 function vindLuister(p) {
   const s = p.spotify;
-  if (s?.album) return Promise.resolve(s);
+  if (s?.album || s?.zelf) return Promise.resolve(s);
   if (s && Date.now() - (s.gekeken ?? 0) < MAAND) return Promise.resolve(s);
   const sp = spotify();
   if (!sp?.gekoppeld || !kanLuisteren(p)) return Promise.resolve(null);
@@ -1492,12 +1492,14 @@ document.addEventListener('visibilitychange', () => {
   const geluisterd = luisterde;
   luisterTerug = null;
   luisterde = null;
-  if (zoeken && Date.now() - zoeken.tijd < 10 * 60 * 1000 && !zoeken.p.spotify?.album) {
-    kiesSpotifyAlbum(zoeken.p);
-    return;
-  }
-  const duur = geluisterd ? Date.now() - geluisterd.tijd : 0;
-  if (duur > 45 * 1000 && duur < 6 * 3600 * 1000 && !$('#bewerkDialoog').open) vraagSterren(geluisterd.p);
+  const p = zoeken?.p ?? geluisterd?.p;
+  if (!p || $('#bewerkDialoog').open) return;
+  const wat = naTerugkomst(p, { zocht: zoeken?.tijd, luisterde: geluisterd?.tijd });
+  if (wat === 'album') {
+    p.spotifyGevraagd = Date.now();
+    bewaarPlaten([p]);
+    kiesSpotifyAlbum(p);
+  } else if (wat === 'sterren') vraagSterren(p);
 });
 
 function telDigitaal(p) {
@@ -1621,7 +1623,16 @@ async function kiesSpotifyAlbum(p) {
   open.rel = 'noopener';
   open.onclick = () => { luisterTerug = { p, tijd: Date.now() }; };
   const resultaten = maak('div');
-  inhoud.append(plak, open, resultaten);
+  const nietOp = maak('button', 'knop', 'Staat niet op Spotify');
+  nietOp.onclick = async () => {
+    p.spotify = { album: null, elders: p.spotify?.elders ?? [], gekeken: Date.now(), zelf: true };
+    $('#bewerkDialoog').close();
+    geluid.klik();
+    await bewaarPlaten([p]);
+  };
+  const onder = maak('div', 'diensten');
+  onder.append(open, nietOp);
+  inhoud.append(plak, onder, resultaten);
   toonBlad('Album op Spotify', inhoud);
 
   const sp = spotify();

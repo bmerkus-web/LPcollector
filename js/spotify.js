@@ -357,3 +357,14 @@ export class Spotify {
     return (json.items ?? []).map((t) => ({ id: t.id, naam: t.name, ms: t.duration_ms }));
   }
 }
+
+// Wat de app vraagt als je terugkomt van Spotify. Was het album nog onbekend en
+// zocht je het net op: één keer per plaat de albumlink. Anders, na echt
+// luisteren (niet meteen terug), sterren geven.
+export function naTerugkomst(p, { zocht = null, luisterde = null, nu = Date.now() } = {}) {
+  const onbekend = !p.spotify?.album && !p.spotify?.zelf;
+  if (zocht && nu - zocht < 10 * 60 * 1000 && onbekend && !p.spotifyGevraagd) return 'album';
+  const duur = luisterde ? nu - luisterde : 0;
+  if (duur > 45 * 1000 && duur < 6 * 3600 * 1000) return 'sterren';
+  return null;
+}
