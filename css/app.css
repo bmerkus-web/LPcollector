@@ -404,9 +404,7 @@ main:has(#vak.actief) { padding-bottom: calc(var(--tabs) + 10px); }
 .bewerkknop svg { color: var(--accent); }
 .bewerkknop.gevaar, .bewerkknop.gevaar svg { color: #c8402f; }
 .plekkaart .acties { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
-.plekkaart .pijlen .rond { width: 40px; height: 40px; }
 .plekkaart .acties .knop { font-size: 14px; min-height: 40px; padding: 7px 14px; }
-.plekkaart .pijlen { display: flex; gap: 6px; margin-left: auto; }
 .hintje { color: var(--zacht); font-size: 13px; text-align: center; margin: 10px 0 0; }
 
 /* Kies een vak (scannen, kastmaat) */

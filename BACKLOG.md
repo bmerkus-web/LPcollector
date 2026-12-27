@@ -18,6 +18,7 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-62** (zelf) Geen pijlen meer op de plaatkaart in het vak: bladeren gaat door over de bak te vegen of op een rug te tikken (op een computer ook met de pijltjestoetsen).
 - **LP-61** (zelf) Eén lijn in de app. Drie markeringen: sterren, favoriet en het label Weg (houden, twijfel en bewaren zijn weg). Sterren staan direct op elke plaatkaart, en na luisteren op Spotify vraagt de app er meteen om. Overal hetzelfde plaatblad met één hoofdknop (Draaien, Terugzetten of Hoes), Spotify en ⋯ voor beheer; in Ontdek een knop Details in plaats van Zet op en geen draaitafel meer. Wat uit de kast is, staat in een balk boven de tabbalk. Favorieten heeft vier lijsten: Favoriet, Beste, Meest gedraaid en Weg. Hoezen tonen alleen nog wat afwijkt. Ontdek leert van sterren, favoriet en weg.
 - **LP-60** (zelf) Ontdekken: hooguit drie platen per stapel, en elke week "Pa's plaat": één plaat van vóór 2000 die je nooit draaide, van een artiest die je nauwelijks luistert, in een stijl die goed bij je past. Hij staat groot bovenaan en opent de playlist Uit de Groef.
 - **LP-59** (zelf) Uit de Groef kiest altijd het nummer van het model, niet meer het nummer dat je zelf het vaakst draaide: het gaat om iets nieuws ontdekken.

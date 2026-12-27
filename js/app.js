@@ -1227,21 +1227,8 @@ function renderPlekKaart(p, i, aantal) {
   const details = maak('button', 'knop');
   details.innerHTML = open && !p.eruit ? `${icoon('pen')}Invullen` : `${icoon('info')}Details`;
   details.onclick = () => openPlaat(p);
-  const pijlen = maak('span', 'pijlen');
-  const vorige = maak('button', 'rond');
-  vorige.innerHTML = icoon('links');
-  vorige.setAttribute('aria-label', 'Vorige plaat');
-  vorige.disabled = i <= 0;
-  vorige.onclick = () => bak.ga(bak.index - 1);
-  const volgende = maak('button', 'rond');
-  volgende.innerHTML = icoon('rechts');
-  volgende.setAttribute('aria-label', 'Volgende plaat');
-  volgende.disabled = i >= aantal - 1;
-  volgende.onclick = () => bak.ga(bak.index + 1);
-  pijlen.append(vorige, volgende);
   acties.append(hoofdKnop(p), details);
   if (kanLuisteren(p) && !open) acties.append(luisterKnop(p, { wacht: 500 }));
-  acties.append(pijlen);
   kaart.replaceChildren(boven, tekst, acties);
 }
 
