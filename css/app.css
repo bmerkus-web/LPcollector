@@ -786,3 +786,30 @@ body.plaatst #plekKaart { visibility: hidden; }
 body.met-ligtop main { padding-bottom: calc(var(--tabs) + 90px); }
 body[data-scherm="vak"] .ligtop, body.plaatst .ligtop { display: none; }
 body.met-ligtop #melding { bottom: calc(var(--tabs) + 76px); }
+
+/* Artwork: schermvullend bladeren door voor, achter en binnenhoes */
+dialog.artwork {
+  width: 100%; height: 100%; max-width: 100%; max-height: 100%; margin: 0; padding: 0; border: 0;
+  background: #0e0c0a; color: #fff; overscroll-behavior: contain;
+}
+dialog.artwork[open] { display: flex; flex-direction: column; }
+dialog.artwork::backdrop { background: #0e0c0a; }
+.artkop { display: flex; align-items: center; justify-content: space-between; padding: calc(6px + env(safe-area-inset-top, 0px)) 8px 0 18px; min-height: 52px; }
+.artteller { font-weight: 700; font-variant-numeric: tabular-nums; opacity: .8; }
+.artkop .sluiten { width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: #fff; cursor: pointer; }
+.artmidden { position: relative; flex: 1; min-height: 0; display: flex; }
+.artrij { flex: 1; min-width: 0; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+.artrij::-webkit-scrollbar { display: none; }
+.artrij figure { flex: 0 0 100%; margin: 0; padding: 8px 14px; scroll-snap-align: center; display: flex; align-items: center; justify-content: center; min-width: 0; }
+.artrij img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 4px; box-shadow: 0 12px 40px rgba(0, 0, 0, .6); user-select: none; -webkit-user-select: none; }
+.artrij figure.kapot img { display: none; }
+.artpijl { position: absolute; top: 50%; translate: 0 -50%; background: rgba(255, 255, 255, .14); border: 0; color: #fff; display: none; }
+.artpijl.links { left: 12px; }
+.artpijl.rechts { right: 12px; }
+@media (hover: hover) and (pointer: fine) { .artpijl { display: grid; } }
+.artonder { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 10px 16px calc(18px + var(--veilig-onder)); }
+.artonder .kratvoortgang span { background: rgba(255, 255, 255, .3); }
+.artonder .kratvoortgang .nu { background: #fff; }
+.artonder .knop { background: rgba(255, 255, 255, .12); border-color: transparent; color: #fff; }
+.hoesknop .versielabel b { font-size: 11px; margin-left: 2px; }
+.hoesknop .versielabel:has(b) { width: auto; padding: 0 7px; border-radius: 999px; display: flex; gap: 2px; align-items: center; }

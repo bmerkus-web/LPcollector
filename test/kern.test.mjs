@@ -1642,3 +1642,20 @@ test('Opnieuw verdelen vergeet eerder bevestigde plekken, nakijken niet', () => 
   assert.equal(ankersVan(regels).get('a').x, 30);
   assert.deepEqual(ankersVan(regels, true).get('a'), { x: 10, gewicht: 3 });
 });
+
+test('Artwork: alle afbeeldingen van een release, de hoofdafbeelding eerst', async () => {
+  const { artworkVan } = await import('../js/discogs.js');
+  const release = {
+    images: [
+      { type: 'secondary', uri: 'https://i/achter.jpg', uri150: 'https://i/achter-150.jpg', width: 600, height: 600 },
+      { type: 'primary', uri: 'https://i/voor.jpg', uri150: '', width: 600, height: 590 },
+      { type: 'secondary', uri: '' },
+    ],
+  };
+  assert.deepEqual(artworkVan(release), [
+    { groot: 'https://i/voor.jpg', klein: 'https://i/voor.jpg', breed: 600, hoog: 590, hoofd: true },
+    { groot: 'https://i/achter.jpg', klein: 'https://i/achter-150.jpg', breed: 600, hoog: 600, hoofd: false },
+  ]);
+  assert.deepEqual(artworkVan({}), []);
+  assert.deepEqual(artworkVan(null), []);
+});

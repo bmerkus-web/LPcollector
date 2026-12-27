@@ -257,3 +257,12 @@ export class Discogs {
     return true;
   }
 }
+
+// Alle afbeeldingen van een release (voorkant, achterkant, binnenhoes, labels),
+// de hoofdafbeelding eerst. Discogs geeft ze alleen mee met een token.
+export function artworkVan(release) {
+  const beelden = (release?.images ?? [])
+    .filter((b) => b?.uri)
+    .map((b) => ({ groot: b.uri, klein: b.uri150 || b.uri, breed: b.width || 0, hoog: b.height || 0, hoofd: b.type === 'primary' }));
+  return [...beelden.filter((b) => b.hoofd), ...beelden.filter((b) => !b.hoofd)];
+}

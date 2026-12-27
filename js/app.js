@@ -9,7 +9,7 @@ import { PLAYLIST_NAAM, platenVanDeWeek, kiesNummer, nummerVraag, voorkeurUitAnt
 import { markeringenBijwerken, zetWeg } from './markering.js';
 import { THEMAS, themaVan, terugkoppeling, beoordeel, smaakVan, weekVan, stapelsVanDeWeek, STAPEL_VERSIE, nieuweTelling, telBestand, maakProfiel, isLuisterBestand, stijlenUitCollectie, smaakVraag, stijlenUitAntwoord } from './ontdek.js';
 import { leesZip } from './zip.js';
-import { Discogs, naarPlaat, vindInCollectie, gewoneTekst } from './discogs.js';
+import { Discogs, naarPlaat, vindInCollectie, gewoneTekst, artworkVan } from './discogs.js';
 import { verwerkRuggen, verwerkOpnieuw, identificeer, kies, teSynchroniseren, plakPlaten, buurNa, neemOver, koppelExemplaar, opruimLijst } from './scan.js';
 import { kastVan, ruimOp, naamVan, voorstelNaam, nieuwVak, hernoemVak, zonderVak, verhuisVak, platenInVak, plekInVak, verschuif, plaatsIn, voegLegeIn } from './kast.js';
 import { zoek, facetten } from './zoeken.js';
@@ -1921,6 +1921,91 @@ async function vulArtiest(doos, d, artiest) {
   doos.append(p);
 }
 
+// ---------- Artwork ----------
+// Je eigen hoesfoto en alles wat Discogs van de release heeft; zonder Discogs de hoes.
+async function artworkLijst(plaat) {
+  const lijst = [];
+  if (plaat.hoesFotoId) {
+    const u = await fotoUrl(plaat.hoesFotoId).catch(() => null);
+    if (u) lijst.push({ groot: u });
+  }
+  let vanDiscogs = [];
+  const d = discogs();
+  if (d && plaat.discogsId && (plaat.status === 'herkend' || plaat.status === 'twijfel')) {
+    try {
+      vanDiscogs = artworkVan(await haalInfo(`r${plaat.discogsId}`, () => d.release(plaat.discogsId)));
+    } catch {
+      vanDiscogs = [];
+    }
+  }
+  if (vanDiscogs.length) lijst.push(...vanDiscogs);
+  else if (plaat.hoes) lijst.push({ groot: plaat.hoes });
+  return lijst;
+}
+
+// Schermvullend door de afbeeldingen bladeren. Onderaan: een andere versie kiezen.
+function toonArtwork(beelden, { andereVersie = null } = {}) {
+  const dlg = $('#artworkDialoog');
+  const rij = maak('div', 'artrij');
+  for (const [i, b] of beelden.entries()) {
+    const fig = maak('figure');
+    const img = maak('img');
+    img.alt = '';
+    img.draggable = false;
+    img.decoding = 'async';
+    img.loading = i < 2 ? 'eager' : 'lazy';
+    img.onerror = () => fig.classList.add('kapot');
+    img.src = b.groot;
+    fig.append(img);
+    rij.append(fig);
+  }
+  const teller = maak('span', 'artteller');
+  const stippen = maak('div', 'kratvoortgang');
+  beelden.forEach(() => stippen.append(maak('span')));
+  const nu = () => Math.max(0, Math.min(beelden.length - 1, Math.round(rij.scrollLeft / (rij.clientWidth || 1))));
+  const zet = () => {
+    const i = nu();
+    teller.textContent = beelden.length > 1 ? `${i + 1} / ${beelden.length}` : '';
+    [...stippen.children].forEach((st, n) => (st.className = n === i ? 'nu' : ''));
+  };
+  const ga = (stap) => rij.scrollTo({ left: (nu() + stap) * rij.clientWidth, behavior: 'smooth' });
+  rij.onscroll = zet;
+  const sluit = maak('button', 'sluiten');
+  sluit.innerHTML = icoon('sluit');
+  sluit.setAttribute('aria-label', 'Sluiten');
+  sluit.onclick = () => dlg.close();
+  const kop = maak('div', 'artkop');
+  kop.append(teller, sluit);
+  const pijlen = [[-1, 'links', 'Vorige'], [1, 'rechts', 'Volgende']].map(([stap, naam, label]) => {
+    const b = maak('button', `rond artpijl ${naam}`);
+    b.innerHTML = icoon(naam);
+    b.setAttribute('aria-label', label);
+    b.onclick = () => ga(stap);
+    return b;
+  });
+  const midden = maak('div', 'artmidden');
+  midden.append(rij, ...(beelden.length > 1 ? pijlen : []));
+  const onder = maak('div', 'artonder');
+  if (beelden.length > 1) onder.append(stippen);
+  if (andereVersie) {
+    const versie = maak('button', 'knop');
+    versie.innerHTML = `${icoon('opnieuw')}Andere versie`;
+    versie.onclick = () => {
+      dlg.close();
+      andereVersie();
+    };
+    onder.append(versie);
+  }
+  dlg.onkeydown = (e) => {
+    if (e.key === 'ArrowLeft') ga(-1);
+    if (e.key === 'ArrowRight') ga(1);
+  };
+  dlg.replaceChildren(kop, midden, onder);
+  dlg.showModal();
+  if (document.activeElement === sluit) sluit.blur();
+  zet();
+}
+
 async function openPlaat(plaat) {
   const dlg = $('#plaatDialoog');
   const el = $('.inhoud', dlg);
@@ -1933,14 +2018,18 @@ async function openPlaat(plaat) {
   const kop = maak('div', 'kop');
   const hoes = maak('img', 'grotehoes');
   hoes.alt = '';
-  // Een tik op de hoes: een andere versie kiezen of zelf zoeken.
+  // Een tik op de hoes: alle artwork (voor, achter, binnenhoes); daar ook een andere versie kiezen.
   const hoesKnopKop = maak('button', 'hoesknop');
-  hoesKnopKop.setAttribute('aria-label', 'Andere versie kiezen');
+  hoesKnopKop.setAttribute('aria-label', 'Artwork bekijken');
   hoesKnopKop.append(hoes);
+  const beelden = plaat.status === 'bezig' ? Promise.resolve([]) : artworkLijst(plaat);
   if (plaat.status !== 'bezig') {
     const label = maak('span', 'versielabel');
-    label.innerHTML = icoon('opnieuw');
+    label.innerHTML = icoon('fotos');
     hoesKnopKop.append(label);
+    beelden.then((lijst) => {
+      if (lijst.length > 1) label.append(maak('b', null, String(lijst.length)));
+    });
   }
   if (plaat.hoes) hoes.src = plaat.hoes;
   else if (plaat.hoesFotoId) fotoUrl(plaat.hoesFotoId).then((u) => { if (u) hoes.src = u; });
@@ -1981,10 +2070,15 @@ async function openPlaat(plaat) {
   // Versies: meteen open bij twijfel of onbekend, anders achter de hoes.
   const versies = maak('div', 'versies');
   versies.hidden = plaat.status === 'herkend' || plaat.status === 'bezig';
-  hoesKnopKop.onclick = () => {
+  const toonVersies = () => {
+    versies.hidden = false;
+    requestAnimationFrame(() => versies.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+  };
+  hoesKnopKop.onclick = async () => {
     if (plaat.status === 'bezig') return;
-    versies.hidden = !versies.hidden;
-    if (!versies.hidden) versies.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const lijst = await beelden;
+    if (!lijst.length) toonVersies();
+    else toonArtwork(lijst, { andereVersie: toonVersies });
   };
   el.append(versies);
   const vakFoto = maak('div', 'vakfoto');
