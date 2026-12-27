@@ -75,7 +75,7 @@ test('Profiel: recent telt zwaarder, overslaan telt niet, korte geschiedenis all
 
 const plaat = (id, artiest, stijlen, extra = {}) => ({ id, artiest, titel: `T${id}`, stijlen, genres: [], status: 'herkend', vakId: 'v', ...extra });
 
-test('Smaak: artiest en stijl geven de reden; houden en weg sturen bij', () => {
+test('Smaak: artiest en stijl geven de reden; sterren sturen bij', () => {
   const profiel = { artiesten: [['Tony Allen', 39, 13]], albums: [], stijlen: { Afrobeat: { w: 0.9, zoals: ['Tony Allen', 'Ebo Taylor'] }, Schlager: { w: -0.8, zoals: [] } } };
   const s = smaakVan(profiel);
   const eigen = beoordeel(plaat('a', 'Tony Allen', ['Afrobeat']), s);
@@ -84,17 +84,17 @@ test('Smaak: artiest en stijl geven de reden; houden en weg sturen bij', () => {
   const stijl = beoordeel(plaat('b', 'Fela Kuti', ['Afrobeat']), s);
   assert.equal(stijl.reden, 'Afrobeat, zoals Tony Allen en Ebo Taylor');
   assert.ok(beoordeel(plaat('c', 'Heino', ['Schlager']), s).past < -0.5);
-  const terug = terugkoppeling([plaat('d', 'X', ['Schlager'], { oordeel: 'houden' }), plaat('e', 'Y', ['Schlager'], { oordeel: 'houden' })], NU);
+  const terug = terugkoppeling([plaat('d', 'X', ['Schlager'], { rating: 5 }), plaat('e', 'Y', ['Schlager'], { rating: 4 })]);
   assert.ok(beoordeel(plaat('c', 'Heino', ['Schlager']), s, terug).past > beoordeel(plaat('c', 'Heino', ['Schlager']), s).past);
 });
 
-test('Krat: thema, gewogen, één per artiest, en net gedraaid of overgeslagen komt niet', () => {
+test('Krat: thema, gewogen, één per artiest, en net gedraaid of weg komt niet', () => {
   const s = smaakVan({ artiesten: [], albums: [], stijlen: { Fusion: { w: 0.8, zoals: [] }, Schlager: { w: -0.9, zoals: [] } } });
   const platen = [
     plaat('1', 'A', ['Fusion']), plaat('2', 'A', ['Fusion']), plaat('3', 'B', ['Prog Rock']),
     plaat('4', 'C', ['Schlager'], { jaar: 1970 }), plaat('5', 'D', ['Fusion'], { eruit: NU }),
-    plaat('6', 'E', ['Fusion'], { nietNu: NU - 86400000 }), plaat('7', 'F', ['Fusion'], { laatstGedraaid: NU - 5 * 86400000 }),
-    plaat('8', 'G', ['Schlager'], { oordeel: 'weg' }),
+    plaat('6', 'E', ['Fusion'], { weg: NU - 86400000 }), plaat('7', 'F', ['Fusion'], { laatstGedraaid: NU - 5 * 86400000 }),
+    plaat('8', 'G', ['Schlager'], { weg: NU }),
   ];
   let r = 0.3;
   const rnd = () => (r = (r * 9301 + 49297) % 233280 / 233280);
@@ -160,4 +160,36 @@ test('Pa\'s plaat: oud, nooit gedraaid, artiest onbekend, past goed; drie per st
   assert.ok(Object.values(w.themas).every((k) => k.length <= 3));
   assert.equal(w.pa.id, 'goed');
   assert.equal(kiesPasPlaat([plaat('x', 'Y', ['Schlager'], { jaar: 2010 })], s, { nu: NU }), null);
+});
+
+test('Markeringen: oude houden, twijfel, bewaren en niet nu vervallen, weg wordt het label', async () => {
+  const { markeringenBijwerken, gewichtVan, zetWeg } = await import('../js/markering.js');
+  const weg = { id: 'a', oordeel: 'weg', beoordeeld: 123 };
+  assert.equal(markeringenBijwerken(weg), true);
+  assert.deepEqual(weg, { id: 'a', weg: 123 });
+  const rest = { id: 'b', oordeel: 'houden', beoordeeld: 5, stapel: 9, nietNu: 7, rating: 3 };
+  assert.equal(markeringenBijwerken(rest), true);
+  assert.deepEqual(rest, { id: 'b', rating: 3 });
+  assert.equal(markeringenBijwerken(rest), false);
+  assert.equal(gewichtVan({ rating: 5 }), 1);
+  assert.equal(gewichtVan({ rating: 1 }), -1);
+  assert.equal(gewichtVan({ rating: 3 }), 0);
+  assert.equal(gewichtVan({ rating: 2, favoriet: true }), 1);
+  assert.equal(gewichtVan({ rating: 5, weg: 1 }), -1);
+  assert.equal(gewichtVan({}), 0);
+  const p = zetWeg({ id: 'c' }, true);
+  assert.ok(p.weg > 0);
+  assert.equal('weg' in zetWeg(p, false), false);
+});
+
+test('Trash or cash: lage sterren mogen erin, vier sterren of favoriet niet', () => {
+  const s = smaakVan({ artiesten: [], albums: [], stijlen: { Fusion: { w: 0.8, zoals: [] } } });
+  const platen = [
+    plaat('1', 'A', ['Fusion'], { rating: 1 }),
+    plaat('2', 'B', ['Fusion'], { rating: 4 }),
+    plaat('3', 'C', ['Fusion']),
+    plaat('4', 'D', ['Fusion'], { rating: 2, favoriet: true }),
+  ];
+  const ids = vulKrat(platen, 'trash', s, { nu: NU }).map((k) => k.id);
+  assert.deepEqual(ids, ['1']);
 });

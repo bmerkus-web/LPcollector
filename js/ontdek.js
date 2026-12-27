@@ -1,6 +1,7 @@
 // Ontdekken: de eigen collectie opnieuw leren kennen, met thema's en een krat om
 // doorheen te vegen. De smaak komt uit de luistergeschiedenis van Spotify.
 import { normArtiest, normTitel } from './spotify.js';
+import { gewichtVan } from './markering.js';
 
 const UUR = 3600 * 1000;
 const DAG = 24 * UUR;
@@ -114,16 +115,12 @@ export function termenVan(p) {
   return uit;
 }
 
-// Wat de platen in de collectie zelf zeggen: houden, twijfel, weg en "niet nu"
+// Wat de platen in de collectie zelf zeggen: sterren, favoriet en weg
 // verschuiven de smaak per stijl een beetje.
-export function terugkoppeling(platen, nu = Date.now()) {
+export function terugkoppeling(platen) {
   const som = new Map();
   for (const p of platen) {
-    let w = 0;
-    if (p.oordeel === 'houden') w = 1;
-    else if (p.oordeel === 'twijfel') w = -0.3;
-    else if (p.oordeel === 'weg') w = -1;
-    else if (p.nietNu && nu - p.nietNu < 90 * DAG) w = -0.25;
+    const w = gewichtVan(p);
     if (!w) continue;
     for (const [t, g] of termenVan(p)) {
       const s = som.get(t) ?? { w: 0, n: 0 };
@@ -212,19 +209,17 @@ export const THEMAS = [
     id: 'trash',
     naam: 'Trash or cash',
     trash: true,
-    past: (p, b) => (b.past <= -0.15 || p.oordeel === 'twijfel') && !p.favoriet && p.oordeel !== 'houden' && !(p.rating >= 4),
+    past: (p, b) => (b.past <= -0.15 || (p.rating > 0 && p.rating <= 2)) && !p.favoriet && !(p.rating >= 4),
     gewicht: (p, b) => 1 - b.past,
   },
 ];
 export const themaVan = (id) => THEMAS.find((t) => t.id === id) ?? THEMAS[0];
 
-// Mag deze plaat nu voorbijkomen? Niet als hij uit de kast is, weg moet, net is
-// overgeslagen of net is gedraaid. Een plaat met "twijfel" mag bij Trash or cash.
+// Mag deze plaat nu voorbijkomen? Niet als hij uit de kast is, weg mag of net is gedraaid.
 export function kanOntdekken(p, nu = Date.now()) {
   if (p.nietGezien || p.eruit || p.status === 'bezig') return false;
   if (!p.artiest && !p.titel) return false;
-  if (p.oordeel === 'weg') return false;
-  if (p.nietNu && nu - p.nietNu < 14 * DAG) return false;
+  if (p.weg) return false;
   if (p.laatstGedraaid && nu - p.laatstGedraaid < 30 * DAG) return false;
   return true;
 }
