@@ -9,6 +9,7 @@ import { PLAYLIST_NAAM, platenVanDeWeek, kiesNummer, nummerVraag, voorkeurUitAnt
 import { markeringenBijwerken, zetWeg } from './markering.js';
 import { THEMAS, themaVan, terugkoppeling, beoordeel, smaakVan, weekVan, stapelsVanDeWeek, STAPEL_VERSIE, nieuweTelling, telBestand, maakProfiel, isLuisterBestand, stijlenUitCollectie, smaakVraag, stijlenUitAntwoord } from './ontdek.js';
 import { leesZip } from './zip.js';
+import { GEEN_ZOOM, knijp, zoomOm, schuif, dubbeltik } from './zoom.js';
 import { Discogs, naarPlaat, vindInCollectie, gewoneTekst, artworkVan } from './discogs.js';
 import { verwerkRuggen, verwerkOpnieuw, identificeer, kies, teSynchroniseren, plakPlaten, buurNa, neemOver, koppelExemplaar, opruimLijst } from './scan.js';
 import { kastVan, ruimOp, naamVan, voorstelNaam, nieuwVak, hernoemVak, zonderVak, verhuisVak, platenInVak, plekInVak, verschuif, plaatsIn, voegLegeIn } from './kast.js';
@@ -1954,10 +1955,122 @@ async function artworkLijst(plaat) {
   return lijst;
 }
 
+// Inzoomen op één afbeelding: knijpen, dubbeltikken, en slepen als je bent
+// ingezoomd. Niet ingezoomd veeg je gewoon naar de volgende afbeelding.
+// Op een computer: dubbelklikken, knijpen op het trackpad of ctrl + scrollen.
+function maakZoombaar(fig, img, bijZoom) {
+  let z = { ...GEEN_ZOOM };
+  let gebaar = null;
+  let vorigeTik = null;
+  let laatsteAanraking = 0;
+  const maat = () => ({ breed: img.offsetWidth, hoog: img.offsetHeight });
+  // Linkerbovenhoek van de niet-gezoomde afbeelding op het scherm.
+  const hoek = () => {
+    const r = img.getBoundingClientRect();
+    return [r.left - z.x, r.top - z.y];
+  };
+  const punt = (x, y, h = hoek()) => [x - h[0], y - h[1]];
+  const midden = (a, b) => [(a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2];
+  const afstand = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1;
+  const toon = (zacht = false) => {
+    img.style.transition = zacht ? 'transform .22s ease-out' : 'none';
+    img.style.transform = z.s > 1 ? `translate(${z.x}px, ${z.y}px) scale(${z.s})` : '';
+    fig.classList.toggle('ingezoomd', z.s > 1);
+    bijZoom(z.s > 1);
+  };
+  const zet = (nieuw, zacht) => {
+    z = nieuw;
+    toon(zacht);
+  };
+
+  fig.addEventListener('touchstart', (e) => {
+    laatsteAanraking = Date.now();
+    if (e.touches.length >= 2) {
+      e.preventDefault();
+      const [a, b] = e.touches;
+      const h = hoek();
+      gebaar = { soort: 'knijp', h, begin: { ...z }, van: punt(...midden(a, b), h), afstand: afstand(a, b) };
+    } else if (e.touches.length === 1) {
+      const t = e.touches[0];
+      gebaar = { soort: z.s > 1 ? 'sleep' : 'tik', x: t.clientX, y: t.clientY, begin: { ...z }, tijd: Date.now(), bewogen: false };
+    }
+  }, { passive: false });
+  fig.addEventListener('touchmove', (e) => {
+    if (!gebaar) return;
+    if (gebaar.soort === 'knijp' && e.touches.length >= 2) {
+      e.preventDefault();
+      const [a, b] = e.touches;
+      zet(knijp(gebaar.begin, gebaar.van, punt(...midden(a, b), gebaar.h), afstand(a, b) / gebaar.afstand, maat()));
+    } else if (e.touches.length === 1) {
+      const t = e.touches[0];
+      const dx = t.clientX - gebaar.x;
+      const dy = t.clientY - gebaar.y;
+      if (Math.hypot(dx, dy) > 8) gebaar.bewogen = true;
+      if (gebaar.soort === 'sleep') {
+        e.preventDefault();
+        zet(schuif(gebaar.begin, dx, dy, maat()));
+      }
+    }
+  }, { passive: false });
+  fig.addEventListener('touchend', (e) => {
+    laatsteAanraking = Date.now();
+    if (!gebaar) return;
+    if (gebaar.soort === 'knijp') {
+      // Eén vinger blijft liggen: verder met slepen.
+      if (e.touches.length === 1 && z.s > 1) {
+        const t = e.touches[0];
+        gebaar = { soort: 'sleep', x: t.clientX, y: t.clientY, begin: { ...z }, tijd: Date.now(), bewogen: true };
+      } else gebaar = null;
+      return;
+    }
+    if (!gebaar.bewogen && Date.now() - gebaar.tijd < 300) {
+      const nu = { x: gebaar.x, y: gebaar.y, tijd: Date.now() };
+      if (vorigeTik && nu.tijd - vorigeTik.tijd < 320 && Math.hypot(nu.x - vorigeTik.x, nu.y - vorigeTik.y) < 30) {
+        e.preventDefault();
+        zet(dubbeltik(z, punt(nu.x, nu.y), maat()), true);
+        vorigeTik = null;
+      } else vorigeTik = nu;
+    }
+    gebaar = null;
+  }, { passive: false });
+  fig.addEventListener('touchcancel', () => { gebaar = null; });
+  // Safari: zelf knijpen, niet de hele pagina laten zoomen.
+  fig.addEventListener('gesturestart', (e) => e.preventDefault());
+
+  fig.addEventListener('dblclick', (e) => {
+    if (Date.now() - laatsteAanraking < 800) return;
+    zet(dubbeltik(z, punt(e.clientX, e.clientY), maat()), true);
+  });
+  fig.addEventListener('wheel', (e) => {
+    // Knijpen op een trackpad komt binnen als ctrl + scrollen.
+    if (!e.ctrlKey && z.s <= 1) return;
+    e.preventDefault();
+    if (e.ctrlKey) zet(zoomOm(z, Math.exp(-e.deltaY * 0.01), punt(e.clientX, e.clientY), maat()));
+    else zet(schuif(z, -e.deltaX, -e.deltaY, maat()));
+  }, { passive: false });
+  fig.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'mouse' || z.s <= 1) return;
+    e.preventDefault();
+    const begin = { ...z };
+    const [x0, y0] = [e.clientX, e.clientY];
+    const beweeg = (m) => zet(schuif(begin, m.clientX - x0, m.clientY - y0, maat()));
+    const los = () => {
+      removeEventListener('pointermove', beweeg);
+      removeEventListener('pointerup', los);
+    };
+    addEventListener('pointermove', beweeg);
+    addEventListener('pointerup', los);
+  });
+  return { terug: () => { if (z.s > 1) zet({ ...GEEN_ZOOM }, true); } };
+}
+
 // Schermvullend door de afbeeldingen bladeren. Onderaan: een andere versie kiezen.
 function toonArtwork(beelden, { andereVersie = null } = {}) {
   const dlg = $('#artworkDialoog');
   const rij = maak('div', 'artrij');
+  // Ingezoomd: niet naar de volgende afbeelding vegen.
+  const bijZoom = (aan) => rij.classList.toggle('zoomt', aan);
+  const zooms = [];
   for (const [i, b] of beelden.entries()) {
     const fig = maak('figure');
     const img = maak('img');
@@ -1969,6 +2082,7 @@ function toonArtwork(beelden, { andereVersie = null } = {}) {
     img.src = b.groot;
     fig.append(img);
     rij.append(fig);
+    zooms.push(maakZoombaar(fig, img, bijZoom));
   }
   const teller = maak('span', 'artteller');
   const stippen = maak('div', 'kratvoortgang');
@@ -1979,7 +2093,10 @@ function toonArtwork(beelden, { andereVersie = null } = {}) {
     teller.textContent = beelden.length > 1 ? `${i + 1} / ${beelden.length}` : '';
     [...stippen.children].forEach((st, n) => (st.className = n === i ? 'nu' : ''));
   };
-  const ga = (stap) => rij.scrollTo({ left: (nu() + stap) * rij.clientWidth, behavior: 'smooth' });
+  const ga = (stap) => {
+    zooms[nu()]?.terug();
+    rij.scrollTo({ left: (nu() + stap) * rij.clientWidth, behavior: 'smooth' });
+  };
   rij.onscroll = zet;
   const sluit = maak('button', 'sluiten');
   sluit.innerHTML = icoon('sluit');

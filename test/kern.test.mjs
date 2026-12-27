@@ -1673,3 +1673,24 @@ test('Terug van Spotify: de albumlink één keer vragen, daarna sterren; niet op
   assert.equal(naTerugkomst({}, { zocht: nu - 3_600_000, luisterde: nu - 3_600_000, nu }), 'sterren');
   assert.equal(naTerugkomst({}, { nu }), null);
 });
+
+test('Inzoomen: rond je vingers, niet voorbij de randen, en dubbeltik heen en terug', async () => {
+  const { knijp, zoomOm, schuif, dubbeltik, begrens, MAX_ZOOM } = await import('../js/zoom.js');
+  const maat = { breed: 400, hoog: 300 };
+  const z = zoomOm({ s: 1, x: 0, y: 0 }, 2, [100, 50], maat);
+  assert.deepEqual(z, { s: 2, x: -100, y: -50 });
+  // Het punt onder de vinger blijft op zijn plek: (100 - x) / s == 100.
+  assert.equal((100 - z.x) / z.s, 100);
+  // Knijpen en tegelijk schuiven: het punt volgt je vingers.
+  const k = knijp({ s: 1, x: 0, y: 0 }, [200, 150], [180, 140], 2, maat);
+  assert.deepEqual(k, { s: 2, x: -220, y: -160 });
+  // Niet voorbij de randen en niet verder dan het maximum.
+  assert.deepEqual(schuif(z, 500, 500, maat), { s: 2, x: 0, y: 0 });
+  assert.deepEqual(schuif(z, -900, -900, maat), { s: 2, x: -400, y: -300 });
+  assert.equal(zoomOm(z, 10, [0, 0], maat).s, MAX_ZOOM);
+  // Uitzoomen tot onder 1 geeft het hele beeld.
+  assert.deepEqual(zoomOm(z, 0.3, [10, 10], maat), { s: 1, x: 0, y: 0 });
+  assert.deepEqual(begrens({ s: 1, x: -20, y: 5 }, maat), { s: 1, x: 0, y: 0 });
+  assert.deepEqual(dubbeltik({ s: 1, x: 0, y: 0 }, [0, 0], maat), { s: 2.5, x: 0, y: 0 });
+  assert.deepEqual(dubbeltik(z, [0, 0], maat), { s: 1, x: 0, y: 0 });
+});
