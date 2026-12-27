@@ -4,7 +4,8 @@ import { kiesOpslag, bewaarFoto, haalFoto, vraagBlijvendeOpslag } from './opslag
 import { alsArtifact } from './omgeving.js';
 import { naarJpeg, voorbereidStroken, rugBeelden, grenzenInFoto } from './beeld.js';
 import { stelVoor, neemPlekken, eigenRug, verzet, opMaat, ankersVan, vastOp } from './vernieuw.js';
-import { leesRuggen, leesHoes, leesSmaak, zetKostenTeller, OPENAI_MODELLEN } from './herkenning.js';
+import { leesRuggen, leesHoes, leesSmaak, leesNummers, zetKostenTeller, OPENAI_MODELLEN } from './herkenning.js';
+import { PLAYLIST_NAAM, platenVanDeWeek, kiesNummer, eigenNummers, nummerVraag, voorkeurUitAntwoord, beschrijving } from './playlist.js';
 import { THEMAS, themaVan, terugkoppeling, beoordeel, smaakVan, weekVan, stapelsVanDeWeek, nieuweTelling, telBestand, maakProfiel, isLuisterBestand, stijlenUitCollectie, smaakVraag, stijlenUitAntwoord } from './ontdek.js';
 import { leesZip } from './zip.js';
 import { Discogs, naarPlaat, vindInCollectie, gewoneTekst } from './discogs.js';
@@ -2624,11 +2625,17 @@ async function spotifyTerug() {
   const params = new URLSearchParams(location.search);
   if (alsArtifact() || !params.has('state') || !(params.has('code') || params.has('error'))) return;
   history.replaceState(null, '', location.pathname + location.hash);
+  let terug = null;
   try {
-    await spotify().rondAf(params);
+    terug = await spotify().rondAf(params);
     geluid.goed();
   } catch (e) {
     meld(e.message);
+  }
+  if (terug === 'playlist') {
+    toonScherm('ontdek');
+    maakWeekPlaylist().catch((e) => meld(e.message));
+    return;
   }
   toonScherm('instellingen');
   verversSpotify();
@@ -2648,7 +2655,6 @@ async function verversSpotify() {
   }
 }
 
-start();
 
 // ---------- Ontdekken ----------
 // Per thema een stapel van de week. Bladeren mag gewoon; opzetten, luisteren en
@@ -2756,7 +2762,8 @@ function renderOntdek() {
     leeg.innerHTML = icoon('plaat');
     raster.append(leeg);
   }
-  doos.replaceChildren(kop, raster);
+  const balk = playlistBalk();
+  doos.replaceChildren(...[kop, balk, raster].filter(Boolean));
 }
 
 function minihoes(p) {
@@ -3046,3 +3053,120 @@ function renderSmaakKaart() {
   const stijlen = Object.keys(p.stijlen ?? {}).length;
   $('#smaakWie').textContent = `${p.uren.toLocaleString('nl-NL')} uur · ${top}${stijlen ? ` · ${stijlen} stijlen` : ''}`;
 }
+
+// ---------- Playlist van de week ----------
+// Van elke plaat uit de stapels één nummer in een vaste privé playlist op Spotify.
+// Verversen geeft van elke plaat een ander nummer.
+const playlistOpslag = {
+  haal() { try { return JSON.parse(localStorage.getItem('lp.playlist')); } catch { return null; } },
+  bewaar(p) { try { localStorage.setItem('lp.playlist', JSON.stringify(p)); } catch { /* alleen voor nu */ } },
+};
+const albumNummers = new Map();
+let playlistBezig = null;
+
+function playlistBalk() {
+  if (alsArtifact()) return null;
+  const pl = playlistOpslag.haal();
+  const balk = maak('div', 'playlistbalk');
+  const week = stapelsNu().week;
+  if (playlistBezig) {
+    const b = maak('div', 'playlistknop bezig');
+    b.innerHTML = icoon('luister');
+    b.append(maak('b', null, PLAYLIST_NAAM), maak('small', null, playlistBezig));
+    balk.append(b);
+    return balk;
+  }
+  if (pl?.id && pl.week === week && pl.nummers?.length) {
+    const a = maak('a', 'playlistknop');
+    a.href = `https://open.spotify.com/playlist/${pl.id}`;
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.innerHTML = icoon('luister');
+    a.append(maak('b', null, PLAYLIST_NAAM), maak('small', null, `${pl.nummers.length} nummers`));
+    const ververs = maak('button', 'rond');
+    ververs.innerHTML = icoon('opnieuw');
+    ververs.setAttribute('aria-label', 'Andere nummers');
+    ververs.onclick = () => maakWeekPlaylist(true).catch((e) => meld(e.message));
+    balk.append(a, ververs);
+  } else {
+    const b = maak('button', 'playlistknop');
+    b.innerHTML = icoon('luister');
+    b.append(maak('b', null, PLAYLIST_NAAM), maak('small', null, 'Naar Spotify'));
+    b.onclick = () => maakWeekPlaylist().catch((e) => meld(e.message));
+    balk.append(b);
+  }
+  return balk;
+}
+
+function zetPlaylistStand(tekst) {
+  playlistBezig = tekst;
+  if (document.querySelector('#ontdek.actief') && !ontdek.thema && !ontdek.speelt) renderOntdek();
+}
+
+async function maakWeekPlaylist(ververs = false) {
+  const sp = spotify();
+  if (!sp || playlistBezig) return;
+  if (!sp.magPlaylist) {
+    location.href = await sp.begin(redirectVoor(location), 'playlist');
+    return;
+  }
+  try {
+    const stapels = stapelsNu();
+    let pl = playlistOpslag.haal();
+    if (!pl || pl.week !== stapels.week) pl = { id: pl?.id ?? null, week: stapels.week, keuzes: {}, voorkeur: {} };
+    const platen = platenVanDeWeek(stapels).map(({ id }) => staat.perId.get(id)).filter((p) => p && kanLuisteren(p));
+    const lijst = [];
+    for (const [i, p] of platen.entries()) {
+      zetPlaylistStand(`${i + 1} van ${platen.length}`);
+      const l = await vindLuister(p);
+      if (!l?.album) continue;
+      if (!albumNummers.has(l.album)) albumNummers.set(l.album, await sp.nummers(l.album).catch(() => []));
+      const nummers = albumNummers.get(l.album);
+      if (nummers.length) lijst.push({ id: p.id, p, nummers });
+    }
+    if (!lijst.length) throw new Error('Geen platen van deze week op Spotify gevonden');
+    // Eén vraag aan het model voor de platen waarvan je zelf nog niets draaide.
+    const smaak = smaakNu();
+    const vragen = lijst.filter((x) => !pl.voorkeur[x.id] && !eigenNummers(smaak, x.p).length && x.nummers.length > 1);
+    if (vragen.length && (opslag.claude || opslag.openai)) {
+      zetPlaylistStand('Nummers kiezen…');
+      try {
+        const json = await leesNummers(sleutels(), nummerVraag(vragen), (profielNu()?.artiesten ?? []).slice(0, 40).map((a) => a[0]), opslag.niveau);
+        Object.assign(pl.voorkeur, voorkeurUitAntwoord(json, vragen));
+      } catch {
+        // Zonder model: de volgorde van het album.
+      }
+    }
+    const gekozen = [];
+    for (const x of lijst) {
+      const gehad = pl.keuzes[x.id] ?? [];
+      const huidig = gehad[gehad.length - 1];
+      if (!ververs && huidig && x.nummers.some((n) => n.id === huidig)) {
+        gekozen.push(huidig);
+        continue;
+      }
+      const k = kiesNummer(x.nummers, { eigen: eigenNummers(smaak, x.p), voorkeur: pl.voorkeur[x.id] ?? [], gehad });
+      pl.keuzes[x.id] = k.opnieuw ? [k.id] : [...gehad, k.id];
+      gekozen.push(k.id);
+    }
+    zetPlaylistStand('Naar Spotify…');
+    const inhoud = { naam: PLAYLIST_NAAM, tekst: beschrijving(stapels.week, gekozen.length), nummers: gekozen };
+    try {
+      if (!pl.id) throw Object.assign(new Error('nieuw'), { weg: true });
+      await sp.zetPlaylist(pl.id, inhoud);
+    } catch (fout) {
+      if (!fout.weg) throw fout;
+      pl.id = await sp.maakPlaylist(inhoud.naam, inhoud.tekst);
+      await sp.zetPlaylist(pl.id, inhoud);
+    }
+    pl.nummers = gekozen;
+    pl.bijgewerkt = Date.now();
+    playlistOpslag.bewaar(pl);
+    geluid.goed();
+  } finally {
+    zetPlaylistStand(null);
+  }
+}
+
+// Pas starten als alles hierboven bestaat: ook wat onder de start staat.
+start();

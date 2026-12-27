@@ -9,6 +9,8 @@ const API = 'https://api.spotify.com/v1';
 // Een vast land: market=from_token geeft sinds eind 2026 "403 Insufficient client scope".
 const MARKT = 'NL';
 const SCOPE = 'user-read-private';
+// Voor de playlist van de week: een privé playlist maken en vullen.
+export const SCOPE_PLAYLIST = 'playlist-modify-private';
 
 // Het adres waar Spotify na het inloggen naar terugstuurt. Op de site precies
 // het adres uit het Spotify-dashboard.
@@ -41,7 +43,7 @@ export function inlogUrl({ redirect, challenge, state }) {
     code_challenge_method: 'S256',
     code_challenge: challenge,
     state,
-    scope: SCOPE,
+    scope: `${SCOPE} ${SCOPE_PLAYLIST}`,
   });
   return `${ACCOUNTS}/authorize?${p}`;
 }
@@ -220,6 +222,11 @@ export class Spotify {
     return !!t?.ververs && String(t.scope ?? '').split(' ').includes(SCOPE);
   }
 
+  // Mag de app playlists maken? Een koppeling van vóór de playlist niet.
+  get magPlaylist() {
+    return this.gekoppeld && String(this.opslag.haal()?.scope ?? '').split(' ').includes(SCOPE_PLAYLIST);
+  }
+
   // Het adres om naartoe te gaan om in te loggen.
   async begin(redirect, terug = null) {
     const verifier = willekeurig();
@@ -274,20 +281,56 @@ export class Spotify {
     return (await this.tokenVerzoek({ grant_type: 'refresh_token', refresh_token: t.ververs, client_id: CLIENT_ID })).toegang;
   }
 
-  async verzoek(pad, poging = 0) {
-    const r = await this.fetch(`${API}${pad}`, { headers: { Authorization: `Bearer ${await this.toegang(poging > 0 && this.laatste === 401)}` } });
+  // Een verzoek aan de API; opties: method en body (wordt JSON).
+  async verzoek(pad, opties = {}, poging = 0) {
+    const headers = { Authorization: `Bearer ${await this.toegang(poging > 0 && this.laatste === 401)}` };
+    const init = { headers };
+    if (opties.method) init.method = opties.method;
+    if (opties.body !== undefined) {
+      headers['Content-Type'] = 'application/json';
+      init.body = JSON.stringify(opties.body);
+    }
+    const r = await this.fetch(`${API}${pad}`, init);
     this.laatste = r.status;
-    if (r.status === 401 && poging === 0) return this.verzoek(pad, 1);
+    if (r.status === 401 && poging === 0) return this.verzoek(pad, opties, 1);
     if (r.status === 429 && poging < 2) {
       const wacht = Math.min(Number(r.headers?.get?.('Retry-After')) || 2, 10);
       await new Promise((ok) => setTimeout(ok, wacht * 1000));
-      return this.verzoek(pad, poging + 1);
+      return this.verzoek(pad, opties, poging + 1);
     }
     if (!r.ok) {
       const uitleg = (await r.json().catch(() => null))?.error?.message;
-      throw new Error(`Spotify gaf fout ${r.status}${uitleg ? `: ${uitleg}` : ''}`);
+      const fout = new Error(`Spotify gaf fout ${r.status}${uitleg ? `: ${uitleg}` : ''}`);
+      fout.status = r.status;
+      throw fout;
     }
-    return r.json();
+    if (r.status === 204) return null;
+    return r.json().catch(() => null);
+  }
+
+  // Een nieuwe privé playlist; geeft het id.
+  async maakPlaylist(naam, tekst) {
+    const json = await this.verzoek('/me/playlists', { method: 'POST', body: { name: naam, description: tekst, public: false } });
+    return json.id;
+  }
+
+  // Naam, beschrijving en nummers van een bestaande playlist vervangen. Bestaat
+  // hij niet meer, dan een fout met weg: true.
+  async zetPlaylist(id, { naam, tekst, nummers }) {
+    try {
+      await this.verzoek(`/playlists/${id}`, { method: 'PUT', body: { name: naam, description: tekst } });
+    } catch (fout) {
+      if (fout.status === 404) fout.weg = true;
+      throw fout;
+    }
+    const uris = nummers.slice(0, 100).map((n) => `spotify:track:${n}`);
+    try {
+      await this.verzoek(`/playlists/${id}/items`, { method: 'PUT', body: { uris } });
+    } catch (fout) {
+      // Het oude adres, voor het geval /items (nog) niet werkt.
+      if (fout.status !== 404) throw fout;
+      await this.verzoek(`/playlists/${id}/tracks`, { method: 'PUT', body: { uris } });
+    }
   }
 
   async naam() {
