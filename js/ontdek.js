@@ -312,7 +312,31 @@ export function zaad(tekst) {
 
 // Per thema een stapel voor deze week. Een plaat ligt in één themastapel tegelijk,
 // zodat ze elkaar niet herhalen: de smalle thema's kiezen eerst. Verras me put uit alles.
-export function stapelsVanDeWeek(platen, smaak, { nu = Date.now(), aantal = 10 } = {}) {
+// Hoeveel platen er in een stapel liggen, en de versie van de stapels: een andere
+// versie geeft deze week nieuwe stapels.
+export const STAPEL_GROOTTE = 3;
+export const STAPEL_VERSIE = 2;
+
+// Pa's plaat: één plaat van vóór 2000 die je nooit draaide, van een artiest die je
+// nauwelijks luistert, in een stijl die goed bij je past. Uit de besten (hooguit vijf,
+// vlak bij de beste) kiest de week.
+export function kiesPasPlaat(platen, smaak, { nu = Date.now(), terug = terugkoppeling(platen, nu) } = {}) {
+  const kandidaten = [];
+  for (const p of platen) {
+    if (!kanOntdekken(p, nu) || p.gedraaid > 0 || !(p.jaar && p.jaar < 2000)) continue;
+    const b = beoordeel(p, smaak, terug);
+    if (b.artiest && b.artiest.uren >= 1) continue;
+    if (smaak && b.stijl < 0.2) continue;
+    kandidaten.push({ p, b });
+  }
+  if (!kandidaten.length) return null;
+  kandidaten.sort((x, y) => y.b.stijl - x.b.stijl);
+  const top = kandidaten.slice(0, 5).filter((k) => k.b.stijl >= kandidaten[0].b.stijl - 0.15);
+  const k = top[Math.floor(zaad(`${weekVan(nu)}|pa`)() * top.length)];
+  return { id: k.p.id, reden: k.b.reden, past: k.b.past };
+}
+
+export function stapelsVanDeWeek(platen, smaak, { nu = Date.now(), aantal = STAPEL_GROOTTE } = {}) {
   const week = weekVan(nu);
   const terug = terugkoppeling(platen, nu);
   const gebruikt = new Set();
@@ -328,5 +352,5 @@ export function stapelsVanDeWeek(platen, smaak, { nu = Date.now(), aantal = 10 }
     for (const k of krat) gebruikt.add(k.id);
     if (krat.length) themas[t.id] = krat;
   }
-  return { week, themas };
+  return { versie: STAPEL_VERSIE, week, themas, pa: kiesPasPlaat(platen, smaak, { nu, terug }) };
 }
