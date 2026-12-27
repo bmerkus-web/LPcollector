@@ -18,6 +18,7 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-59** (zelf) Uit de Groef kiest altijd het nummer van het model, niet meer het nummer dat je zelf het vaakst draaide: het gaat om iets nieuws ontdekken.
 - **LP-58** (zelf) Playlist van de week "Uit de Groef": van elke plaat uit de stapels één nummer in een vaste privé playlist op Spotify. Eerst het nummer dat je zelf het vaakst draaide (uit de luistergeschiedenis), anders de keuze van het model. Verversen geeft van elke plaat een ander nummer. Vraagt één keer opnieuw koppelen met Spotify.
 - **LP-57** (zelf) Ontdekken zonder vegen: per thema een stapel van de week (elke maandag nieuw), vrij bladeren door grote kaarten, en per kaart Zet op, luisteren of bewaren. Bewaarde platen vormen een eigen stapel; wat je deze week draaide blijft liggen met je oordeel erop.
 - **LP-56** (zelf) Ontdekken: een nieuw tabblad met een krat platen per thema (Verras me, Dicht bij huis, Freak & fusion, Wereldgroove, Golden oldies, Onbekend terrein, Trash or cash). Vegen: rechts zet je hem op (de plaat glijdt uit de hoes), links niet nu, omhoog op de stapel. Na het draaien houden, twijfel of weg; dat stuurt de keuzes bij. De smaak komt uit de Spotify-export (zip, blijft op het apparaat), één vraag aan het model weegt de stijlen van de collectie. Bij Trash or cash de laagste prijs op Discogs.
