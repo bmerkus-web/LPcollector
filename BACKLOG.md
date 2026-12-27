@@ -18,6 +18,7 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-65** (zelf) Inzoomen in het artwork-scherm: knijpen (tot 5×), dubbeltikken om in of uit te zoomen, en slepen als je bent ingezoomd. Op een computer: dubbelklikken, knijpen op het trackpad of ctrl + scrollen. Ingezoomd veeg je niet per ongeluk naar de volgende afbeelding.
 - **LP-64** (zelf) Terug van Spotify zeurt niet meer: de albumlink wordt per plaat maar één keer gevraagd, daarna komen de sterren. In dat blad staat "Staat niet op Spotify": dan wordt de groene knop grijs, opent hij andere diensten en zoekt de app niet opnieuw.
 - **LP-63** (zelf) Artwork bekijken: een tik op de hoes in het plaatblad toont schermvullend alle afbeeldingen die Discogs van de release heeft (voor, achter, binnenhoes, labels), plus je eigen hoesfoto. Vegen of pijlen om te bladeren; onderaan "Andere versie" om een andere release te kiezen.
 - **LP-62** (zelf) Geen pijlen meer op de plaatkaart in het vak: bladeren gaat door over de bak te vegen of op een rug te tikken (op een computer ook met de pijltjestoetsen).

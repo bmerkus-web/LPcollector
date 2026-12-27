@@ -800,7 +800,10 @@ dialog.artwork::backdrop { background: #0e0c0a; }
 .artmidden { position: relative; flex: 1; min-height: 0; display: flex; }
 .artrij { flex: 1; min-width: 0; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
 .artrij::-webkit-scrollbar { display: none; }
-.artrij figure { flex: 0 0 100%; margin: 0; padding: 8px 14px; scroll-snap-align: center; display: flex; align-items: center; justify-content: center; min-width: 0; }
+.artrij figure { flex: 0 0 100%; margin: 0; padding: 8px 14px; scroll-snap-align: center; display: flex; align-items: center; justify-content: center; min-width: 0; overflow: hidden; }
+.artrij.zoomt { overflow-x: hidden; }
+.artrij img { transform-origin: 0 0; -webkit-touch-callout: none; }
+.artrij figure.ingezoomd img { box-shadow: none; border-radius: 0; cursor: grab; }
 .artrij img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 4px; box-shadow: 0 12px 40px rgba(0, 0, 0, .6); user-select: none; -webkit-user-select: none; }
 .artrij figure.kapot img { display: none; }
 .artpijl { position: absolute; top: 50%; translate: 0 -50%; background: rgba(255, 255, 255, .14); border: 0; color: #fff; display: none; }
