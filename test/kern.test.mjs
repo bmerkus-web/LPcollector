@@ -1741,3 +1741,18 @@ test("Cd's: een vak is LP of CD, en dat stuurt herkenning en zoeken", async () =
   assert.equal(naarPlaat({ id: 1, title: 'Bjork - Post', format: ['Vinyl', 'LP', 'Album'] }).formaat, 'lp');
   assert.equal('formaat' in naarPlaat({ id: 1, title: 'Bjork - Post' }), false);
 });
+
+test('Gedraaide foto: liggende ruggen worden herkend, staande niet', async () => {
+  const { ligVerhouding, LIGT_GEDRAAID } = await import('../js/ruggen.js');
+  const { draaiPrompt } = await import('../js/herkenning.js');
+  const w = 120;
+  const h = 80;
+  // Staande ruggen: elke 6 pixels een andere grijswaarde in de breedte.
+  const staand = new Float32Array(w * h).map((_, i) => ((Math.floor((i % w) / 6) * 53) % 200));
+  // Dezelfde ruggen een kwartslag gedraaid: de strepen lopen liggend.
+  const liggend = new Float32Array(w * h).map((_, i) => ((Math.floor(Math.floor(i / w) / 6) * 53) % 200));
+  assert.ok(ligVerhouding(staand, w, h) < LIGT_GEDRAAID);
+  assert.ok(ligVerhouding(liggend, w, h) > LIGT_GEDRAAID);
+  assert.match(draaiPrompt('cd'), /CD/);
+  assert.match(draaiPrompt('lp'), /vinyl/);
+});

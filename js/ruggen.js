@@ -266,3 +266,25 @@ function plakAan(vorige, deel, a) {
 function rangLeesbaar(l) {
   return { goed: 0, matig: 1, onleesbaar: 2 }[l] ?? 2;
 }
+
+// Liggen de ruggen? De kracht van liggende randen gedeeld door die van staande.
+// Bij een gewone foto van ruggen is dat ruim onder 1; ruim erboven betekent dat de
+// foto een kwartslag gedraaid is (een telefoon die plat naar beneden wijst, gokt
+// de stand van de foto vaak verkeerd).
+export const LIGT_GEDRAAID = 1.5;
+
+export function ligVerhouding(beeld, breedte, hoogte) {
+  let staand = 0;
+  let liggend = 0;
+  for (let y = 1; y < hoogte - 1; y++) {
+    const r = y * breedte;
+    for (let x = 1; x < breedte - 1; x++) {
+      const i = r + x;
+      const ax = Math.abs(beeld[i + 1] - beeld[i - 1]);
+      const ay = Math.abs(beeld[i + breedte] - beeld[i - breedte]);
+      if (ax > ay * 1.5) staand += ax;
+      else if (ay > ax * 1.5) liggend += ay;
+    }
+  }
+  return liggend / Math.max(staand, 1e-6);
+}
