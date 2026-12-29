@@ -1,5 +1,5 @@
 // Beeldbewerking: foto's op de juiste maat brengen voor de herkenning.
-import { grijs, vindRuggen, ruggenTussen } from './ruggen.js';
+import { grijs, vindRuggen, ruggenTussen, ligVerhouding, LIGT_GEDRAAID } from './ruggen.js';
 import { vingerafdruk } from './rugbeeld.js';
 import { mogelijkeGrenzen } from './opmaat.js';
 
@@ -71,6 +71,32 @@ function canvas(w, h) {
 async function naarBlob(c, kwaliteit = 0.85) {
   if (c.convertToBlob) return c.convertToBlob({ type: 'image/jpeg', quality: kwaliteit });
   return new Promise((ok) => c.toBlob(ok, 'image/jpeg', kwaliteit));
+}
+
+// Liggen de ruggen op deze foto (bitmap of canvas)? Dan is hij een kwartslag gedraaid.
+export function ligtGedraaid(bron) {
+  const schaal = 480 / Math.max(bron.width, bron.height);
+  const w = Math.max(1, Math.round(bron.width * schaal));
+  const h = Math.max(1, Math.round(bron.height * schaal));
+  const c = canvas(w, h);
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(bron, 0, 0, w, h);
+  return ligVerhouding(grijs(g.getImageData(0, 0, w, h).data, w, h), w, h) > LIGT_GEDRAAID;
+}
+
+// Een kwartslag draaien; geeft een canvas dat als bron voor naarJpeg kan dienen.
+export function draaiKwart(bron, rechtsom) {
+  const c = canvas(bron.height, bron.width);
+  const g = c.getContext('2d');
+  if (rechtsom) {
+    g.translate(bron.height, 0);
+    g.rotate(Math.PI / 2);
+  } else {
+    g.translate(0, bron.width);
+    g.rotate(-Math.PI / 2);
+  }
+  g.drawImage(bron, 0, 0);
+  return c;
 }
 
 // Breedte waarop we naar randen zoeken: scherp genoeg en vlot.

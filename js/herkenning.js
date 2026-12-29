@@ -241,6 +241,31 @@ Use "" for anything you cannot determine. zekerheid is how sure you are of artis
 
 export const HOES_PROMPT = hoesPrompt('lp');
 
+// Een foto met liggende ruggen: welke kant moet hij op om ze rechtop te zetten?
+export const DRAAI_SCHEMA = {
+  type: 'object',
+  properties: { draai: { type: 'string', enum: ['rechtsom', 'linksom'] } },
+  required: ['draai'],
+  additionalProperties: false,
+};
+
+export function draaiPrompt(formaat = 'lp') {
+  const d = dragerVan(formaat);
+  return `This photo shows ${d.rij}, but the photo is turned a quarter: the spines lie horizontally.
+Which way must the photo be turned so that the spines stand upright, as someone standing in front of the shelf sees them?
+draai: "rechtsom" to turn the photo 90 degrees clockwise, "linksom" to turn it 90 degrees counter-clockwise.
+Judge by the shelf or rack (its bottom belongs at the bottom) and by the text on the spines: after turning, most spine text should read from top to bottom.`;
+}
+
+// Geeft 'rechtsom' of 'linksom'. beeld: een kleine JPEG van de foto zoals hij binnenkwam.
+export async function leesDraai(apiSleutel, beeld, niveau = 'beste', formaat = 'lp') {
+  const tekst = draaiPrompt(formaat);
+  const json = alsArtifact()
+    ? await vraagViaArtifact(beeld, tekst, DRAAI_SCHEMA)
+    : await vraag(apiSleutel, [{ beeld: beeld.base64 }, { tekst }], DRAAI_SCHEMA, niveau, 'ruggen');
+  return json?.draai === 'rechtsom' ? 'rechtsom' : 'linksom';
+}
+
 // Haalt de JSON uit het antwoord, of geeft een duidelijke fout.
 export function leesAntwoord(antwoord) {
   if (antwoord.stop_reason === 'refusal') throw new Error('Herkenning geweigerd');

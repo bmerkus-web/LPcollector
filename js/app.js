@@ -2,9 +2,9 @@
 import * as db from './db.js';
 import { kiesOpslag, bewaarFoto, haalFoto, vraagBlijvendeOpslag } from './opslag.js';
 import { alsArtifact, startScherm, naHetLaden } from './omgeving.js';
-import { naarJpeg, voorbereidStroken, rugBeelden, grenzenInFoto } from './beeld.js';
+import { naarJpeg, voorbereidStroken, rugBeelden, grenzenInFoto, ligtGedraaid, draaiKwart } from './beeld.js';
 import { stelVoor, neemPlekken, eigenRug, verzet, opMaat, ankersVan, vastOp } from './vernieuw.js';
-import { leesRuggen, leesHoes, leesSmaak, leesNummers, zetKostenTeller, OPENAI_MODELLEN } from './herkenning.js';
+import { leesRuggen, leesHoes, leesDraai, leesSmaak, leesNummers, zetKostenTeller, OPENAI_MODELLEN } from './herkenning.js';
 import { PLAYLIST_NAAM, platenVanDeWeek, kiesNummer, nummerVraag, voorkeurUitAntwoord, beschrijving } from './playlist.js';
 import { markeringenBijwerken, zetWeg } from './markering.js';
 import { THEMAS, themaVan, terugkoppeling, beoordeel, smaakVan, weekVan, stapelsVanDeWeek, STAPEL_VERSIE, nieuweTelling, telBestand, maakProfiel, isLuisterBestand, stijlenUitCollectie, smaakVraag, stijlenUitAntwoord } from './ontdek.js';
@@ -547,7 +547,7 @@ let keten = Promise.resolve();
 async function fotoGekozen(bestand, vak, modus = 'erbij') {
   if (!bestand) return;
   geluid.klik();
-  const jpeg = await leesFotoBestand(bestand);
+  const jpeg = await leesFotoBestand(bestand, soortVan(staat.kast, vak));
   return modus === 'vernieuw' ? vernieuwFoto(jpeg, vak) : verwerkRugFoto(jpeg, vak, modus);
 }
 
@@ -2820,9 +2820,24 @@ async function laadPlaten() {
   if (staat.geladen) synchroniseer();
 }
 
-async function leesFotoBestand(bestand) {
+// formaat ('lp' of 'cd'): een foto van ruggen. Liggen de ruggen, dan is de foto een
+// kwartslag gedraaid (een telefoon die plat naar beneden wijst, gokt de stand vaak
+// verkeerd): dan rechtzetten. Welke kant op vraagt de app aan het model; lukt dat
+// niet, dan linksom, wat de gewone vergissing van de telefoon ongedaan maakt.
+async function leesFotoBestand(bestand, formaat = null) {
   const bmp = await createImageBitmap(bestand);
-  const jpeg = await naarJpeg(bmp, bmp.width, bmp.height);
+  let bron = bmp;
+  if (formaat && ligtGedraaid(bmp)) {
+    let rechtsom = false;
+    try {
+      const klein = await naarJpeg(bmp, bmp.width, bmp.height, 0.8, 1024);
+      rechtsom = (await leesDraai(sleutels(), klein, opslag.niveau, formaat)) === 'rechtsom';
+    } catch {
+      // Geen antwoord: dan de gewone richting.
+    }
+    bron = draaiKwart(bmp, rechtsom);
+  }
+  const jpeg = await naarJpeg(bron, bron.width, bron.height);
   bmp.close?.();
   return jpeg;
 }
