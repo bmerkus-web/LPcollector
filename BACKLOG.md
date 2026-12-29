@@ -18,6 +18,7 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-67** (zelf) Een plaat ervoor of erna invoegen geeft geen nakijklabel meer. Ruggen opnieuw verdelen geeft hem later nog steeds een eigen rug.
 - **LP-66** (zelf) Zonder AI-sleutel opent de app op de Collectie, om te bladeren (bijvoorbeeld na het importeren van een bestand). Alleen zonder platen gaat hij naar Instellingen om te beginnen. Met sleutel blijft het de Platenkast.
 - **LP-65** (zelf) Inzoomen in het artwork-scherm: knijpen (tot 5×), dubbeltikken om in of uit te zoomen, en slepen als je bent ingezoomd. Op een computer: dubbelklikken, knijpen op het trackpad of ctrl + scrollen. Ingezoomd veeg je niet per ongeluk naar de volgende afbeelding.
 - **LP-64** (zelf) Terug van Spotify zeurt niet meer: de albumlink wordt per plaat maar één keer gevraagd, daarna komen de sterren. In dat blad staat "Staat niet op Spotify": dan wordt de groene knop grijs, opent hij andere diensten en zoekt de app niet opnieuw.
