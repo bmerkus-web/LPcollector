@@ -1421,8 +1421,8 @@ function openBewerk(p) {
 // wordt afgewacht. Annuleer je de foto, dan blijft de lege plaat open om in te vullen.
 async function voegPlaatIn(naast, kant) {
   const { nieuw, veranderd } = voegLegeIn(staat.platen, naast.vakId, naast.id, kant, db.nieuwId());
-  // Zijn smalle plek is een gok: bij nakijken krijgt hij een eigen rug.
-  if (nieuw.rugBox) nieuw.plekOnzeker = true;
+  // Hij krijgt een smal stukje foto tussen zijn buren. Geen nakijklabel: je weet zelf
+  // waar je hem zette, en Ruggen opnieuw verdelen geeft hem later een eigen rug.
   neemOp([nieuw]);
   staat.alleenOpen = false;
   staat.huidig = nieuw.id;
