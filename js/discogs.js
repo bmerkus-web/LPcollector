@@ -7,9 +7,10 @@ const API = 'https://api.discogs.com';
 const TUSSENPOOS = 1100;
 
 // De zoekopdrachten die we na elkaar proberen, de meest gerichte eerst.
+// gelezen.formaat 'cd' zoekt cd's, anders vinyl.
 export function zoekParams(gelezen) {
   const lijst = [];
-  const basis = { type: 'release', format: 'Vinyl', per_page: '10' };
+  const basis = { type: 'release', format: gelezen.formaat === 'cd' ? 'CD' : 'Vinyl', per_page: '10' };
   if (gelezen.catalogusnummer) {
     const p = { ...basis, catno: gelezen.catalogusnummer };
     if (gelezen.artiest) p.artist = gelezen.artiest;
@@ -23,10 +24,19 @@ export function zoekParams(gelezen) {
   return lijst;
 }
 
+// 'cd' of 'lp' uit de formaten van Discogs; null als het geen van beide is.
+export function formaatUit(formaten = []) {
+  if (formaten.includes('CD')) return 'cd';
+  if (formaten.includes('Vinyl')) return 'lp';
+  return null;
+}
+
 // Een zoekresultaat omzetten naar de velden die we bij een plaat bewaren.
 export function naarPlaat(k) {
   const { artiest, titel } = splitsDiscogsTitel(k.title);
+  const formaat = formaatUit(k.format);
   return {
+    ...(formaat ? { formaat } : {}),
     discogsId: k.id,
     masterId: k.master_id || null,
     artiest,

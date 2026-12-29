@@ -172,10 +172,11 @@ function zetOpFoto(p, r, { vakId, positie, foto }) {
 }
 
 // Eén voor één opzoeken; na elke plaat een seintje voor het scherm.
-async function identificeerAlle(paren, discogs, bijVoortgang, lijst) {
+// formaat: 'lp' of 'cd', de soort van het vak; zo zoekt Discogs het juiste formaat.
+async function identificeerAlle(paren, discogs, bijVoortgang, lijst, formaat = 'lp') {
   for (const [plaat, r] of paren) {
     try {
-      await identificeer(plaat, lezingVan(r), discogs);
+      await identificeer(plaat, { ...lezingVan(r), formaat }, discogs);
     } catch (fout) {
       Object.assign(plaat, { artiest: r.artiest, titel: r.titel, status: 'twijfel', fout: String(fout.message ?? fout) });
     }
@@ -195,7 +196,7 @@ async function magVerhuizen(vakId, platen, bijVerhuizen) {
 // Verwerkt de ruggen van één extra foto van een vak: overlap met het vak overslaan,
 // platen uit een ander vak verhuizen, de rest achteraan in het vak zetten en
 // identificeren. Geeft de nieuwe en de verhuisde platen terug.
-export async function verwerkRuggen({ foto, ruggen, vakId, platen, discogs, nieuwId, bijVoortgang = () => {}, bijVerhuizen = async () => true }) {
+export async function verwerkRuggen({ foto, ruggen, vakId, platen, discogs, nieuwId, formaat = 'lp', bijVoortgang = () => {}, bijVerhuizen = async () => true }) {
   const bestaande = platenInVak(platen, vakId);
   const gelezen = ruggen.map((r) => ({ rugTekst: r.tekst, artiest: r.artiest, titel: r.titel }));
   const lezingen = ruggen.map(lezingVan);
@@ -240,14 +241,14 @@ export async function verwerkRuggen({ foto, ruggen, vakId, platen, discogs, nieu
   });
   const alle = [...nieuwe, ...bijgewerkt];
   bijVoortgang(alle);
-  await identificeerAlle(teDoen, discogs, bijVoortgang, alle);
+  await identificeerAlle(teDoen, discogs, bijVoortgang, alle, formaat);
   return { nieuwe, overgeslagen: overslaan, verhuisd, bijgewerkt, opPlek: opPlek.size };
 }
 
 // Een vak opnieuw gescand: de foto is nu de waarheid. Bekende platen houden hun
 // gegevens en krijgen hun nieuwe plek, platen uit andere vakken verhuizen hierheen,
 // wat er niet meer staat is "niet gezien", de rest is nieuw.
-export async function verwerkOpnieuw({ foto, ruggen, vakId, platen, discogs, nieuwId, bijVoortgang = () => {}, bijVerhuizen = async () => true }) {
+export async function verwerkOpnieuw({ foto, ruggen, vakId, platen, discogs, nieuwId, formaat = 'lp', bijVoortgang = () => {}, bijVerhuizen = async () => true }) {
   const oud = platenInVak(platen, vakId);
   const inVak = new Set(oud);
   const elders = platen.filter((p) => !inVak.has(p));
@@ -293,7 +294,7 @@ export async function verwerkOpnieuw({ foto, ruggen, vakId, platen, discogs, nie
   for (const p of nietGezien) p.nietGezien = true;
   const alle = [...nieuwe, ...bijgewerkt, ...verhuisd];
   bijVoortgang(alle);
-  await identificeerAlle(teDoen, discogs, bijVoortgang, alle);
+  await identificeerAlle(teDoen, discogs, bijVoortgang, alle, formaat);
   return { nieuwe, bijgewerkt, verhuisd, nietGezien };
 }
 

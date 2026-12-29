@@ -752,6 +752,11 @@ body.plaatst #plekKaart { visibility: hidden; }
 /* Hoezen: alleen wat afwijkt */
 .favbadge { position: absolute; z-index: 2; top: 7px; right: 7px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: rgba(20, 16, 12, .55); color: #fff; }
 .favbadge svg { width: 14px; height: 14px; }
+/* LP of CD: op de hoes alleen als de collectie beide heeft, en bij een cd-vak. */
+.hoes .formaat { position: absolute; z-index: 2; bottom: 7px; right: 7px; padding: 1px 5px; border-radius: 4px; font-size: 10px; font-weight: 800; letter-spacing: .04em; background: rgba(20, 16, 12, .62); color: #fff; }
+.isweg .hoes .formaat { bottom: 26px; }
+.vakkaart h2 .formaat { margin-left: 6px; padding: 1px 5px; border-radius: 4px; font-size: 10px; font-weight: 800; letter-spacing: .04em; vertical-align: 2px; background: var(--vlak2); color: var(--zacht); }
+.vaksoort { display: inline-flex; margin: 8px 0 12px; }
 .wegband { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; padding: 2px; text-align: center; font-size: 12px; font-weight: 800; background: rgba(20, 16, 12, .78); color: #fff; }
 .hoeskaart.isweg .hoes img, .hoeskaart.isweg .hoes { filter: grayscale(.8); }
 .hoeskaart.isweg b, .hoeskaart.isweg .wie { opacity: .6; }

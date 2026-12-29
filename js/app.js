@@ -12,7 +12,7 @@ import { leesZip } from './zip.js';
 import { GEEN_ZOOM, knijp, zoomOm, schuif, dubbeltik } from './zoom.js';
 import { Discogs, naarPlaat, vindInCollectie, gewoneTekst, artworkVan } from './discogs.js';
 import { verwerkRuggen, verwerkOpnieuw, identificeer, kies, teSynchroniseren, plakPlaten, buurNa, neemOver, koppelExemplaar, opruimLijst } from './scan.js';
-import { kastVan, ruimOp, naamVan, voorstelNaam, nieuwVak, hernoemVak, zonderVak, verhuisVak, platenInVak, plekInVak, verschuif, plaatsIn, voegLegeIn } from './kast.js';
+import { kastVan, ruimOp, naamVan, voorstelNaam, nieuwVak, hernoemVak, zonderVak, verhuisVak, platenInVak, plekInVak, verschuif, plaatsIn, voegLegeIn, soortVan, zetSoort, formaatVan, gemengd } from './kast.js';
 import { zoek, facetten } from './zoeken.js';
 import { rangschik } from './match.js';
 import { telling, kaftenInVak, kaftKleur, plekOpFoto, sorteer, SORTERINGEN, draai, terugOpPlek, meestGedraaid, draaiDigitaal, aantalGedraaid } from './kaft.js';
@@ -49,7 +49,7 @@ const staat = {
   favLijst: localStorage.getItem('lp.favlijst') ?? 'favoriet',
   platen: [],
   perId: new Map(),
-  zoek: { tekst: '', genre: '', decennium: null, status: '' },
+  zoek: { tekst: '', genre: '', decennium: null, status: '', formaat: '' },
   sorteer: localStorage.getItem('lp.sorteer') ?? 'nieuw',
   weergave: localStorage.getItem('lp.weergave') ?? 'raster',
   fotoUrls: new Map(),
@@ -597,7 +597,7 @@ async function verwerkRugFoto(jpeg, vak, modus = 'erbij') {
     // Eerst de randen in de foto zelf; dan leest het model per rug.
     const stroken = await voorbereidStroken(jpeg);
     if (stroken) foto.bereik = stroken.bereik;
-    return leesRuggen(sleutels(), jpeg, opslag.niveau, stroken);
+    return leesRuggen(sleutels(), jpeg, opslag.niveau, stroken, soortVan(staat.kast, vak));
   })();
   lezing.catch(() => {});
   keten = keten.then(async () => {
@@ -612,6 +612,7 @@ async function verwerkRugFoto(jpeg, vak, modus = 'erbij') {
         platen: staat.platen,
         discogs: discogs(),
         nieuwId: db.nieuwId,
+        formaat: soortVan(staat.kast, vak),
         bijVerhuizen: (info) => vraagVerhuizen(info, vak),
         bijVoortgang: (lijst) => {
           neemOp(lijst);
@@ -680,7 +681,7 @@ function vernieuwFoto(jpeg, vak) {
     try {
       const stroken = await voorbereidStroken(jpeg);
       if (stroken) foto.bereik = stroken.bereik;
-      const ruggen = await leesRuggen(sleutels(), jpeg, opslag.niveau, stroken);
+      const ruggen = await leesRuggen(sleutels(), jpeg, opslag.niveau, stroken, soortVan(staat.kast, vak));
       if (!ruggen.length) throw new Error('Geen ruggen gevonden op deze foto');
       const nieuweBeelden = await rugBeelden(jpeg.blob, ruggen, foto.bereik).catch(() => []);
       const oudeBeelden = await oudeRugBeelden(platenInVak(staat.platen, vak));
@@ -942,10 +943,11 @@ async function verwerkHoes(jpeg, plaatId) {
   // Meteen de nieuwe hoes en de bezig-band tonen, ook als het venster open staat.
   if ($('#plaatDialoog').open) openPlaat(plaat);
   try {
-    const gelezen = await leesHoes(sleutels(), jpeg, opslag.niveau);
+    const formaat = formaatVan(plaat, staat.kast);
+    const gelezen = await leesHoes(sleutels(), jpeg, opslag.niveau, formaat);
     const vorigeId = plaat.discogsId;
     const vorigeInstance = plaat.discogsInstanceId;
-    await identificeer(plaat, { ...gelezen, tekst: `${gelezen.artiest} ${gelezen.titel}`, leesbaarheid: gelezen.zekerheid === 'laag' ? 'matig' : 'goed' }, discogs());
+    await identificeer(plaat, { ...gelezen, formaat, tekst: `${gelezen.artiest} ${gelezen.titel}`, leesbaarheid: gelezen.zekerheid === 'laag' ? 'matig' : 'goed' }, discogs());
     if (plaat.discogsId !== vorigeId) ruimOudOp(plaat, vorigeId, vorigeInstance);
     if (plaat.status === 'herkend') geluid.goed();
     else geluid.twijfel();
@@ -2164,7 +2166,8 @@ async function openPlaat(plaat) {
   const tekst = maak('div');
   tekst.append(maak('h3', null, plaat.titel || plaat.gelezen?.titel || (plaat.status === 'bezig' ? '…' : '?')));
   tekst.append(maak('div', null, plaat.artiest || plaat.gelezen?.artiest || ''));
-  tekst.append(maak('div', 'sub', [plaat.jaar, plaat.label, plaat.catno].filter(Boolean).join(' · ')));
+  const formaat = gemengd(staat.platen, staat.kast) ? (formaatVan(plaat, staat.kast) === 'cd' ? 'CD' : 'LP') : null;
+  tekst.append(maak('div', 'sub', [formaat, plaat.jaar, plaat.label, plaat.catno].filter(Boolean).join(' · ')));
   if (plaat.genres?.length) tekst.append(maak('div', 'sub', [...plaat.genres, ...(plaat.stijlen ?? [])].join(', ')));
   const { index, totaal } = plekInVak(plaat, staat.platen);
   const waar = maak('div', 'waar');
@@ -2292,7 +2295,7 @@ async function openPlaat(plaat) {
       e.preventDefault();
       try {
         const gelezen = { tekst: veld.value, artiest: '', titel: veld.value };
-        const res = await discogs().zoek({ tekst: veld.value });
+        const res = await discogs().zoek({ tekst: veld.value, formaat: formaatVan(plaat, staat.kast) });
         plaat.kandidaten = rangschik(gelezen, res).slice(0, 9).map(({ kandidaat }) => naarPlaat(kandidaat));
         openPlaat(plaat);
       } catch (fout) {
@@ -2327,6 +2330,7 @@ function hoesKaart(p) {
     hoes.append(hart);
   }
   if (p.weg) hoes.append(maak('span', 'wegband', 'Weg'));
+  if (gemengd(staat.platen, staat.kast)) hoes.append(maak('span', 'formaat', formaatVan(p, staat.kast) === 'cd' ? 'CD' : 'LP'));
   kaart.append(hoes);
   kaart.append(maak('b', null, p.titel || p.gelezen?.titel || (p.status === 'bezig' ? '…' : 'Onbekende plaat')));
   const wie = maak('span', 'wie', [p.artiest || p.gelezen?.artiest, p.jaar].filter(Boolean).join(' · ') || ' ');
@@ -2365,13 +2369,16 @@ function gaNaarPlaat(p) {
 const MAX_IN_RASTER = 400;
 
 function renderCollectie() {
-  const { tekst, genre, decennium, status } = staat.zoek;
-  const zoektIets = !!(tekst.trim() || genre || decennium || status);
+  // Zijn er geen LP's en cd's meer naast elkaar, dan valt dat filter weg.
+  if (staat.zoek.formaat && !gemengd(staat.platen, staat.kast)) staat.zoek.formaat = '';
+  const { tekst, genre, decennium, status, formaat } = staat.zoek;
+  const zoektIets = !!(tekst.trim() || genre || decennium || status || formaat);
   let resultaat = tekst.trim() || genre || decennium ? zoek(staat.platen, staat.zoek) : [...staat.platen];
   if (status === 'herkend') resultaat = resultaat.filter((p) => p.status === 'herkend');
   if (status === 'open') resultaat = resultaat.filter((p) => p.status === 'twijfel' || p.status === 'onbekend');
   if (status === 'eruit') resultaat = resultaat.filter((p) => p.eruit);
   if (status === 'weg') resultaat = resultaat.filter((p) => p.nietGezien);
+  if (formaat) resultaat = resultaat.filter((p) => formaatVan(p, staat.kast) === formaat);
   const t = telling(staat.platen);
   $('#collectieSub').textContent = t.totaal
     ? `${t.totaal} platen · ${t.herkend} herkend · ${t.twijfel + t.onbekend} niet herkend`
@@ -2386,6 +2393,12 @@ function renderCollectie() {
     b.onclick = () => { actie(); renderCollectie(); };
     chips.append(b);
   };
+  // LP of CD, alleen als de collectie beide heeft.
+  if (gemengd(staat.platen, staat.kast)) {
+    chip('LP', formaat === 'lp', () => { staat.zoek.formaat = formaat === 'lp' ? '' : 'lp'; });
+    chip('CD', formaat === 'cd', () => { staat.zoek.formaat = formaat === 'cd' ? '' : 'cd'; });
+    chips.append(maak('span', 'scheiding'));
+  }
   chip('Herkend', status === 'herkend', () => { staat.zoek.status = status === 'herkend' ? '' : 'herkend'; });
   chip('Niet herkend', status === 'open', () => { staat.zoek.status = status === 'open' ? '' : 'open'; });
   if (staat.platen.some((p) => p.eruit)) chip('Uit de kast', status === 'eruit', () => { staat.zoek.status = status === 'eruit' ? '' : 'eruit'; });
@@ -2395,7 +2408,7 @@ function renderCollectie() {
   for (const d of decennia) chip(`'${String(d).slice(2)}`, decennium === d, () => { staat.zoek.decennium = decennium === d ? null : d; });
   if (genres.length) chips.append(maak('span', 'scheiding'));
   for (const g of genres.slice(0, 14)) chip(g, genre === g, () => { staat.zoek.genre = genre === g ? '' : g; });
-  const filtersAan = !!(genre || decennium || status);
+  const filtersAan = !!(genre || decennium || status || formaat);
   $('#filterKnop span').textContent = filtersAan ? 'Filters •' : 'Filters';
 
   // Waar de treffers staan: de kast met oplichtende ruggen.
@@ -2559,9 +2572,12 @@ function vakKaart(id) {
   kaart.append(foto, strook);
   const onder = maak('div', 'onder');
   const tekst = maak('div');
-  tekst.append(maak('h2', null, `${vakNaam(id)}`));
+  const kop = maak('h2', null, `${vakNaam(id)}`);
+  const cd = soortVan(staat.kast, id) === 'cd';
+  if (cd) kop.append(maak('span', 'formaat', 'CD'));
+  tekst.append(kop);
   const tel = maak('div', 'tel');
-  tel.append(maak('span', null, `${t.totaal} platen`));
+  tel.append(maak('span', null, `${t.totaal} ${cd ? "cd's" : 'platen'}`));
   const goed = maak('span');
   goed.append(maak('span', 'stip herkend'), `${t.herkend}`);
   const open = maak('span');
@@ -2580,7 +2596,9 @@ function leegVakKaart(id) {
   const kaart = maak('button', 'vakkaart nieuw');
   const onder = maak('div', 'onder');
   const tekst = maak('div');
-  tekst.append(maak('h2', null, vakNaam(id)), maak('div', 'sub', staat.bezig.has(id) ? 'Bezig…' : 'Nog geen foto'));
+  const kop = maak('h2', null, vakNaam(id));
+  if (soortVan(staat.kast, id) === 'cd') kop.append(maak('span', 'formaat', 'CD'));
+  tekst.append(kop, maak('div', 'sub', staat.bezig.has(id) ? 'Bezig…' : 'Nog geen foto'));
   const cam = maak('span');
   cam.innerHTML = icoon('camera');
   onder.append(tekst, cam);
@@ -2639,9 +2657,18 @@ function openScan() {
 
 // ---------- Vakken: toevoegen, hernoemen, verwijderen ----------
 // Een naam vragen in een eigen venster (prompt() werkt niet in een artifact).
-function vraagNaam(titel, standaard) {
+// soort ('lp' of 'cd'): ook laten kiezen tussen LP's en cd's; staat daarna in dlg.dataset.soort.
+function vraagNaam(titel, standaard, soort = null) {
   const dlg = $('#naamDialoog');
   $('h2', dlg).textContent = titel;
+  const keuze = $('.vaksoort', dlg);
+  keuze.hidden = !soort;
+  const kies = (s) => {
+    dlg.dataset.soort = s;
+    for (const b of keuze.children) b.setAttribute('aria-pressed', String(b.dataset.soort === s));
+  };
+  if (soort) kies(soort);
+  for (const b of keuze.children) b.onclick = () => kies(b.dataset.soort);
   const veld = $('input', dlg);
   veld.value = standaard;
   dlg.returnValue = '';
@@ -2653,10 +2680,12 @@ function vraagNaam(titel, standaard) {
 }
 
 async function maakVak() {
-  const naam = await vraagNaam('Nieuw vak', voorstelNaam(staat.kast));
+  // Standaard de soort van het laatste vak: wie cd's toevoegt, doet dat vaak achter elkaar.
+  const laatste = staat.kast.vakken.at(-1);
+  const naam = await vraagNaam('Nieuw vak', voorstelNaam(staat.kast), laatste ? soortVan(staat.kast, laatste.id) : 'lp');
   if (naam == null) return null;
   const id = `v-${db.nieuwId()}`;
-  return (await bewaarKast(nieuwVak(staat.kast, id, naam))) ? id : null;
+  return (await bewaarKast(nieuwVak(staat.kast, id, naam, $('#naamDialoog').dataset.soort))) ? id : null;
 }
 
 async function hernoemHuidigVak(id) {
@@ -2702,6 +2731,11 @@ function openVakMenu(id) {
   const n = platenInVak(staat.platen, id).length;
   const lijst = maak('div', 'bewerklijst');
   lijst.append(keuzeKnop('pen', 'Hernoemen', '', () => hernoemHuidigVak(id)));
+  const cd = soortVan(staat.kast, id) === 'cd';
+  lijst.append(keuzeKnop('raster', cd ? "Dit zijn LP's" : "Dit zijn cd's", cd ? "Nu: cd's" : "Nu: LP's", async () => {
+    await bewaarKast(zetSoort(staat.kast, id, cd ? 'lp' : 'cd'));
+    verversOverzicht();
+  }));
   if (n) {
     lijst.append(keuzeKnop('min', 'Leegmaken', `${n} ${n === 1 ? 'plaat' : 'platen'} verwijderen`, async () => {
       if (!(await bevestig(`${vakNaam(id)} leegmaken?`))) return;
@@ -2749,7 +2783,8 @@ async function importeer(bestand) {
   // Vakken uit het bestand erbij; de namen uit het bestand gaan voor.
   const erbij = kastVan(data.kast);
   const namen = new Map(erbij.vakken.map((v) => [v.id, v.naam]));
-  const vakken = staat.kast.vakken.map((v) => ({ ...v, naam: namen.get(v.id) || v.naam }));
+  const cds = new Set(erbij.vakken.filter((v) => v.soort === 'cd').map((v) => v.id));
+  const vakken = staat.kast.vakken.map((v) => ({ ...v, naam: namen.get(v.id) || v.naam, ...(cds.has(v.id) ? { soort: 'cd' } : {}) }));
   for (const v of erbij.vakken) if (!vakken.some((w) => w.id === v.id)) vakken.push(v);
   await bewaarKast(ruimOp({ vakken }, staat.platen));
   renderInstellingen();

@@ -18,6 +18,7 @@
 - **LP-6** Twee exemplaren van dezelfde release: tweede exemplaar ook in Discogs toevoegen.
 
 ## Gedaan (recent)
+- **LP-68** (zelf) Cd's. Bij Vak toevoegen kies je LP's of cd's (standaard de soort van het laatste vak); omzetten kan in het vakmenu. In een cd-vak krijgt het model een opdracht voor cd-ruggen (smal, kleine tekst) en zoekt Discogs op formaat CD; een hoesfoto ook. Elke plaat krijgt het formaat van de Discogs-uitgave, anders dat van zijn vak. Heeft de collectie beide, dan staat er LP of CD op de hoezen en in het detailscherm, en is er een filter LP/CD. Een cd-vak heeft een CD-label en telt cd's.
 - **LP-67** (zelf) Een plaat ervoor of erna invoegen geeft geen nakijklabel meer. Ruggen opnieuw verdelen geeft hem later nog steeds een eigen rug.
 - **LP-66** (zelf) Zonder AI-sleutel opent de app op de Collectie, om te bladeren (bijvoorbeeld na het importeren van een bestand). Alleen zonder platen gaat hij naar Instellingen om te beginnen. Met sleutel blijft het de Platenkast.
 - **LP-65** (zelf) Inzoomen in het artwork-scherm: knijpen (tot 5×), dubbeltikken om in of uit te zoomen, en slepen als je bent ingezoomd. Op een computer: dubbelklikken, knijpen op het trackpad of ctrl + scrollen. Ingezoomd veeg je niet per ongeluk naar de volgende afbeelding.
