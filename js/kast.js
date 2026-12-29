@@ -24,7 +24,7 @@ export function alleVakken(kast) {
 // vakken, met de vlag uitRaster zodat ruimOp de lege kan weglaten.
 export function kastVan(opgeslagen) {
   if (Array.isArray(opgeslagen?.vakken)) {
-    return { vakken: opgeslagen.vakken.filter((v) => v?.id).map((v) => ({ id: String(v.id), naam: String(v.naam ?? '') })) };
+    return { vakken: opgeslagen.vakken.filter((v) => v?.id).map((v) => ({ id: String(v.id), naam: String(v.naam ?? ''), ...(v.soort === 'cd' ? { soort: 'cd' } : {}) })) };
   }
   if (opgeslagen?.rijen || opgeslagen?.kolommen) {
     const raster = { rijen: opgeslagen.rijen ?? 4, kolommen: opgeslagen.kolommen ?? 4 };
@@ -61,8 +61,40 @@ export function voorstelNaam(kast) {
   return `Vak ${n}`;
 }
 
-export function nieuwVak(kast, id, naam) {
-  return { vakken: [...kast.vakken, { id, naam: naam.trim() || voorstelNaam(kast) }] };
+// soort: 'lp' of 'cd'. Een vak zonder soort is LP.
+export function nieuwVak(kast, id, naam, soort = 'lp') {
+  return { vakken: [...kast.vakken, { id, naam: naam.trim() || voorstelNaam(kast), ...(soort === 'cd' ? { soort: 'cd' } : {}) }] };
+}
+
+export function soortVan(kast, id) {
+  return kast.vakken.find((v) => v.id === id)?.soort === 'cd' ? 'cd' : 'lp';
+}
+
+export function zetSoort(kast, id, soort) {
+  return {
+    vakken: kast.vakken.map((v) => {
+      if (v.id !== id) return v;
+      const { soort: _oud, ...rest } = v;
+      return soort === 'cd' ? { ...rest, soort: 'cd' } : rest;
+    }),
+  };
+}
+
+// LP of CD: wat Discogs over de uitgave zegt, anders de soort van het vak.
+export function formaatVan(plaat, kast) {
+  return plaat.formaat ?? soortVan(kast, plaat.vakId);
+}
+
+// Staan er zowel LP's als cd's in de collectie? Alleen dan zijn labels nuttig.
+export function gemengd(platen, kast) {
+  let lp = false;
+  let cd = false;
+  for (const p of platen) {
+    if (formaatVan(p, kast) === 'cd') cd = true;
+    else lp = true;
+    if (lp && cd) return true;
+  }
+  return false;
 }
 
 export function hernoemVak(kast, id, naam) {

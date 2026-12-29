@@ -1705,3 +1705,39 @@ test('Openen: zonder AI-sleutel op de collectie, en alleen zonder platen naar in
   assert.equal(naHetLaden({ sleutel: false, artifact: false, aantal: 0, scherm: 'ontdek' }), null);
   assert.equal(naHetLaden({ sleutel: true, artifact: false, aantal: 0, scherm: 'kast' }), null);
 });
+
+test("Cd's: een vak is LP of CD, en dat stuurt herkenning en zoeken", async () => {
+  const kast = await import('../js/kast.js');
+  const { ruggenPrompt, strokenPrompt, hoesPrompt, HOES_PROMPT } = await import('../js/herkenning.js');
+  let k = kast.nieuwVak({ vakken: [] }, 'v1', 'Woonkamer');
+  k = kast.nieuwVak(k, 'v2', 'Cd-rek', 'cd');
+  assert.equal(kast.soortVan(k, 'v1'), 'lp');
+  assert.equal(kast.soortVan(k, 'v2'), 'cd');
+  assert.equal(kast.soortVan(k, 'onbekend'), 'lp');
+  // Bewaard en weer geladen blijft de soort; een oud vak is LP.
+  const terug = kast.kastVan(JSON.parse(JSON.stringify(k)));
+  assert.equal(kast.soortVan(terug, 'v2'), 'cd');
+  assert.equal(terug.vakken[0].soort, undefined);
+  assert.equal(kast.soortVan(kast.zetSoort(terug, 'v2', 'lp'), 'v2'), 'lp');
+  assert.equal(kast.soortVan(kast.zetSoort(terug, 'v1', 'cd'), 'v1'), 'cd');
+  // Het formaat van een plaat: wat Discogs zegt, anders de soort van zijn vak.
+  assert.equal(kast.formaatVan({ vakId: 'v2' }, k), 'cd');
+  assert.equal(kast.formaatVan({ vakId: 'v2', formaat: 'lp' }, k), 'lp');
+  assert.equal(kast.formaatVan({ vakId: 'v1' }, k), 'lp');
+  assert.equal(kast.gemengd([{ vakId: 'v1' }, { vakId: 'v1' }], k), false);
+  assert.equal(kast.gemengd([{ vakId: 'v1' }, { vakId: 'v2' }], k), true);
+
+  assert.match(ruggenPrompt(100, 50, 'cd'), /CD/);
+  assert.doesNotMatch(ruggenPrompt(100, 50, 'cd'), /vinyl/i);
+  assert.match(ruggenPrompt(100, 50), /vinyl LP/);
+  assert.match(strokenPrompt(5, 'cd'), /CD/);
+  assert.doesNotMatch(strokenPrompt(5, 'cd'), /vinyl/i);
+  assert.match(hoesPrompt('cd'), /CD/);
+  assert.equal(hoesPrompt('lp'), HOES_PROMPT);
+
+  assert.ok(zoekParams({ artiest: 'Bjork', titel: 'Post', formaat: 'cd' }).every((p) => p.format === 'CD'));
+  assert.ok(zoekParams({ artiest: 'Bjork', titel: 'Post' }).every((p) => p.format === 'Vinyl'));
+  assert.equal(naarPlaat({ id: 1, title: 'Bjork - Post', format: ['CD', 'Album'] }).formaat, 'cd');
+  assert.equal(naarPlaat({ id: 1, title: 'Bjork - Post', format: ['Vinyl', 'LP', 'Album'] }).formaat, 'lp');
+  assert.equal('formaat' in naarPlaat({ id: 1, title: 'Bjork - Post' }), false);
+});

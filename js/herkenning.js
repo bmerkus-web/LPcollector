@@ -176,9 +176,31 @@ export const HOES_SCHEMA = {
 
 const JAAR_GENRE = 'the original release year and the main Discogs genre (Rock, Pop, Jazz, Electronic, Classical, Funk / Soul, Hip Hop, Reggae, Blues, Folk, World, & Country, Latin, Stage & Screen, Non-Music) from your knowledge of this release; "" if unsure.';
 
-export function ruggenPrompt(breedte, hoogte) {
-  return `This photo (${breedte} x ${hoogte} px) shows the spines of vinyl LP records standing side by side in a shelf.
-List every record spine from left to right.
+// Wat er op de foto staat: LP's of cd's. De opdracht aan het model verschilt daarin.
+const DRAGER = {
+  lp: {
+    rij: 'vinyl LP records standing side by side in a shelf',
+    rug: 'record spine',
+    ding: 'record',
+    schuin: 'Records often lean, so the spines are slanted: measure x_links and x_rechts at the vertical middle of the image.',
+    tip: 'Many spines show only a catalogue number and label: still list them, with leesbaarheid "matig" if artist and title are unclear.',
+    hoes: 'the front cover, back cover or label of a vinyl record',
+  },
+  cd: {
+    rij: 'CDs in jewel cases or digipaks standing side by side on a shelf',
+    rug: 'CD spine',
+    ding: 'CD',
+    schuin: 'CD spines are narrow (about 1 cm, a slim case even less): look closely for the thin gaps between cases. If the cases are slanted, measure x_links and x_rechts at the vertical middle of the image.',
+    tip: 'The text on a CD spine is small and usually runs along the spine; some spines show only a catalogue number: still list them, with leesbaarheid "matig" if artist and title are unclear.',
+    hoes: 'the front of the booklet, the back of the case (tray card) or the disc of a CD',
+  },
+};
+const dragerVan = (formaat) => DRAGER[formaat] ?? DRAGER.lp;
+
+export function ruggenPrompt(breedte, hoogte, formaat = 'lp') {
+  const d = dragerVan(formaat);
+  return `This photo (${breedte} x ${hoogte} px) shows the spines of ${d.rij}.
+List every ${d.rug} from left to right.
 For each spine:
 - x_links and x_rechts: the left and right edge of the spine, in absolute pixel coordinates of this image.
 - tekst: all text you can read on the spine, verbatim.
@@ -186,20 +208,21 @@ For each spine:
 - catalogusnummer and label: if printed on the spine, else "".
 - jaar and genre: ${JAAR_GENRE}
 - leesbaarheid: "goed" when artist and title are clearly readable; "matig" when they are partly readable or you completed them from your knowledge of real releases; "onleesbaar" when the spine is worn, blank or too small to read.
-Records often lean, so the spines are slanted: measure x_links and x_rechts at the vertical middle of the image.
-Many spines show only a catalogue number and label: still list them, with leesbaarheid "matig" if artist and title are unclear.
-Ignore records lying flat, covers facing the camera and anything that is not a spine standing in the row.
+${d.schuin}
+${d.tip}
+Ignore ${d.ding}s lying flat, covers facing the camera and anything that is not a spine standing in the row.
 Skip a spine at the image edge unless more than half of it is visible. Never invent a title that is not supported by what is visible.`;
 }
 
-export function strokenPrompt(aantal) {
-  return `The first image is a photo of vinyl LP records standing side by side in a shelf.
-The second image shows the same photo cut into ${aantal} numbered strips, one per detected record spine, from left to right in the photo.
+export function strokenPrompt(aantal, formaat = 'lp') {
+  const d = dragerVan(formaat);
+  return `The first image is a photo of ${d.rij}.
+The second image shows the same photo cut into ${aantal} numbered strips, one per detected ${d.rug}, from left to right in the photo.
 Each strip is straightened and turned a quarter: the top of the spine is on the left, the left side of the spine is at the bottom of the strip.
-The cuts were made by an edge detector, so a strip can show part of a spine, a bit of a neighbour, or something that is not a record.
+The cuts were made by an edge detector, so a strip can show part of a spine, a bit of a neighbour, or something that is not a ${d.ding}.
 
 Give at least one entry for every strip number from 1 to ${aantal}, in order:
-- soort "plaat" when the strip shows a record spine; "deel_van_vorige" when it is the same record as the strip before it (the spine was cut in two); "geen_plaat" for the shelf, wall, floor or a gap, and for a spine at the edge of the photo of which less than half is visible.
+- soort "plaat" when the strip shows a ${d.rug}; "deel_van_vorige" when it is the same ${d.ding} as the strip before it (the spine was cut in two); "geen_plaat" for the shelf, wall, floor or a gap, and for a spine at the edge of the photo of which less than half is visible.
 - If one strip clearly shows two or more spines, give one entry per spine with the same nr, from the bottom of the strip to the top.
 - tekst: all text you can read on that spine, verbatim.
 - artiest and titel: your best reading of the artist and album title ("" if unknown). Use the photo for colours and context.
@@ -209,10 +232,14 @@ Give at least one entry for every strip number from 1 to ${aantal}, in order:
 Never invent a title that is not supported by what is visible. Fill every field; use "" for unknown text.`;
 }
 
-export const HOES_PROMPT = `This photo shows the front cover, back cover or label of a vinyl record.
+export function hoesPrompt(formaat = 'lp') {
+  return `This photo shows ${dragerVan(formaat).hoes}.
 Identify the release: artist, album title, record label, catalogue number and year, as far as visible or certain.
 genre: ${JAAR_GENRE}
 Use "" for anything you cannot determine. zekerheid is how sure you are of artist and title.`;
+}
+
+export const HOES_PROMPT = hoesPrompt('lp');
 
 // Haalt de JSON uit het antwoord, of geeft een duidelijke fout.
 export function leesAntwoord(antwoord) {
@@ -346,18 +373,18 @@ function beeldBlok(base64) {
 // Leest de ruggen op een foto (beeld: blob, base64, breedte, hoogte). Geeft ruggen van links naar rechts.
 // Met stroken ({blad, ruggen}: de ruggen die de foto zelf liet zien) leest het model
 // per strook en komen de plekken uit de foto; anders zoekt het model zelf de ruggen.
-export async function leesRuggen(apiSleutel, beeld, niveau = 'beste', stroken = null) {
-  if (stroken?.ruggen?.length >= 3) return leesStroken(apiSleutel, beeld, niveau, stroken);
-  const tekst = ruggenPrompt(beeld.breedte, beeld.hoogte);
+export async function leesRuggen(apiSleutel, beeld, niveau = 'beste', stroken = null, formaat = 'lp') {
+  if (stroken?.ruggen?.length >= 3) return leesStroken(apiSleutel, beeld, niveau, stroken, formaat);
+  const tekst = ruggenPrompt(beeld.breedte, beeld.hoogte, formaat);
   const json = alsArtifact()
     ? await vraagViaArtifact(beeld, tekst, RUGGEN_SCHEMA)
     : await vraag(apiSleutel, [{ beeld: beeld.base64 }, { tekst }], RUGGEN_SCHEMA, niveau, 'ruggen');
   return schoonRuggen(json?.ruggen ?? [], beeld.breedte);
 }
 
-async function leesStroken(apiSleutel, foto, niveau, { blad, ruggen, overzicht }) {
+async function leesStroken(apiSleutel, foto, niveau, { blad, ruggen, overzicht }, formaat = 'lp') {
   const beeld = overzicht ?? foto;
-  const tekst = strokenPrompt(ruggen.length);
+  const tekst = strokenPrompt(ruggen.length, formaat);
   const json = alsArtifact()
     ? await vraagViaArtifact([beeld, blad], tekst, STROKEN_SCHEMA)
     : await vraag(apiSleutel, [{ beeld: beeld.base64 }, { beeld: blad.base64 }, { tekst }], STROKEN_SCHEMA, niveau, 'ruggen');
@@ -375,9 +402,10 @@ export function schoonRuggen(ruggen, breedte) {
     .sort((p, q) => p.x_links - q.x_links);
 }
 
-export async function leesHoes(apiSleutel, beeld, niveau = 'beste') {
-  if (alsArtifact()) return vraagViaArtifact(beeld, HOES_PROMPT, HOES_SCHEMA);
-  return vraag(apiSleutel, [{ beeld: beeld.base64 }, { tekst: HOES_PROMPT }], HOES_SCHEMA, niveau, 'hoes');
+export async function leesHoes(apiSleutel, beeld, niveau = 'beste', formaat = 'lp') {
+  const tekst = hoesPrompt(formaat);
+  if (alsArtifact()) return vraagViaArtifact(beeld, tekst, HOES_SCHEMA);
+  return vraag(apiSleutel, [{ beeld: beeld.base64 }, { tekst }], HOES_SCHEMA, niveau, 'hoes');
 }
 
 // ---------- Smaak ----------
